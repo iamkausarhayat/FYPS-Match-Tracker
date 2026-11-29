@@ -56,6 +56,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 
 var app = builder.Build(); //Ab tak saman register kiya, ab app asal mein bani
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    if (args.Contains("export-seed"))          // dotnet run -- export-seed
+    {
+        await DbSeeder.ExportAsync(db, app.Environment.ContentRootPath);
+        return;
+    }
+
+    await db.Database.MigrateAsync();          // creates database + tables if missing
+    await DbSeeder.ImportAsync(db, app.Environment.ContentRootPath, app.Logger);
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
