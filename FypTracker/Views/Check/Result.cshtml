@@ -5,7 +5,6 @@
     var top = Model.TopMatch;
     var others = Model.OtherMatches;
     var filterNames = Model.UniversityFilterNames;
-    var papersNote = TempData["PapersNote"] as string;
     var liveNote = TempData["LiveNote"] as string;
 
     // Yeh data "Download PDF" button ke liye page mein rakha jata hai (browser PDF khud banata hai)
@@ -43,8 +42,7 @@
                 overall = Math.Round(m.FinalScore),
                 keywords = m.CommonKeywords,
                 passage = m.BestPassage
-            }),
-        papers = Model.Papers.Select(p => new { title = p.Title, authors = p.Authors, year = p.Year, url = p.Url })
+            })
     });
 }
 
@@ -317,51 +315,6 @@
                 </div>
             }
 
-            <!-- Research papers (Crossref): sirf padhne ke liye, in ka percentage nahi nikalta -->
-            <h4 class="section-title mt-4 mb-3"><i class="bi bi-journal-text"></i> Related research papers</h4>
-            @if (Model.Papers.Count > 0)
-            {
-                <p class="small text-muted">
-                    Found by searching Crossref with the main keywords of your idea. They are shown for reading only,
-                    so no similarity percentage is calculated for them.
-                </p>
-
-                @for (int i = 0; i < Model.Papers.Count; i++)
-                {
-                    var paper = Model.Papers[i];
-
-                    <div class="match-card">
-                        <span class="source-tag source-paper"><i class="bi bi-journal-text"></i> Research paper</span>
-                        <h5 class="fw-bold mb-1 mt-1">@paper.Title</h5>
-                        <div class="text-muted small mb-2">
-                            @paper.Authors
-                            @* Authors na hon to akela bullet nahi dikhate *@
-                            @if (paper.Year.HasValue && !string.IsNullOrEmpty(paper.Authors))
-                            {
-                                <span>&bull; @paper.Year</span>
-                            }
-                            else if (paper.Year.HasValue)
-                            {
-                                <span>@paper.Year</span>
-                            }
-                        </div>
-
-                        @if (!string.IsNullOrEmpty(paper.Url))
-                        {
-                            <a href="@paper.Url" target="_blank" rel="noopener" class="small fw-semibold text-decoration-none">
-                                Open paper <i class="bi bi-box-arrow-up-right"></i>
-                            </a>
-                        }
-                    </div>
-                }
-            }
-            else
-            {
-                <p class="text-muted">
-                    @(papersNote ?? "No related research papers were saved for this check.")
-                </p>
-            }
-
             <!-- What to do next -->
             <div class="next-steps no-print mt-4 mb-5">
                 <div class="fw-semibold mb-2">What next?</div>
@@ -588,20 +541,6 @@
                 }
                 y += 12;
             });
-
-            // ----- Research papers -----
-            if (data.papers.length > 0) {
-                heading('Related research papers');
-                write('Found with Crossref using the main keywords of your idea. Shown for reading only; no percentage is calculated.',
-                      { size: 9, color: MUTED, after: 8 });
-                data.papers.forEach(function (p) {
-                    ensure(50);
-                    write(p.title, { size: 10, style: 'bold', after: 1 });
-                    const who = [p.authors, p.year].filter(Boolean).join('  |  ');
-                    if (who) { write(who, { size: 9, color: MUTED, after: 1 }); }
-                    if (p.url) { write(p.url, { size: 8, color: [37, 99, 235], url: p.url, after: 8 }); }
-                });
-            }
 
             // ----- Footer on every page -----
             const pages = doc.getNumberOfPages();

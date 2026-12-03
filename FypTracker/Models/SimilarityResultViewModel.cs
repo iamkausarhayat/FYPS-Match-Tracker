@@ -9,10 +9,6 @@
 
         // All matching projects from all universities
         public List<MatchItemViewModel> ProjectMatches { get; set; } = new();
-        public List<MatchItemViewModel> PaperMatches { get; set; } = new();
-
-        // Related research papers from Crossref (sirf list, in ka percentage nahi nikalta)
-        public List<PaperItemViewModel> Papers { get; set; } = new();
 
         // The friendly suggestion box (set by SuggestionService)
         public SuggestionViewModel? Suggestion { get; set; }
@@ -23,8 +19,7 @@
 
         // The closest item decides the verdict.
         public MatchItemViewModel? TopMatch =>
-            ProjectMatches.Concat(PaperMatches)
-                          .OrderByDescending(m => m.FinalScore)
+            ProjectMatches.OrderByDescending(m => m.FinalScore)
                           .FirstOrDefault();
 
         // Everything except the top match, best first. Low scores are kept on purpose,

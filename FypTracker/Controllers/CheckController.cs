@@ -14,18 +14,16 @@ namespace FypTracker.Controllers
         private const long MaxFileBytes = 5 * 1024 * 1024;   // 5 MB
 
         private readonly SimilarityEngine _engine;
-        private readonly PaperSearchService _papers;
         private readonly ILogger<CheckController> _logger;
         private readonly OcrService _ocr;
         private readonly ISuggestionService _suggestions;
         private readonly LiveSearchService _live;
 
-        public CheckController(SimilarityEngine engine, PaperSearchService papers, ILogger<CheckController> logger, OcrService ocr, ISuggestionService suggestions, LiveSearchService live)
+        public CheckController(SimilarityEngine engine, ILogger<CheckController> logger, OcrService ocr, ISuggestionService suggestions, LiveSearchService live)
         {
             _live = live;
             _suggestions = suggestions;
             _engine = engine;
-            _papers = papers;
             _logger = logger;
             _ocr = ocr;
         }
@@ -104,21 +102,12 @@ namespace FypTracker.Controllers
                 // 1. Sab universities ke saved FYPs se comparison
                 var result = await _engine.CheckAsync(title, description, (model.SupervisorName ?? string.Empty).Trim(), fileName);
 
-                // 2. Research papers (Crossref). Yahan masla ho to bhi result bante rehta hai.
-                var paperSearch = await _papers.SearchAsync(title, description);
-                result.Papers = paperSearch.Papers;
-
-                // 3. Friendly suggestion (AI if switched on, otherwise our own template)
+                // 2. Friendly suggestion (AI if switched on, otherwise our own template)
                 result.Suggestion = await _suggestions.CreateAsync(title, description, result);
 
                 var id = await _engine.SaveAsync(result, description, GetCurrentUserId());
 
                 // Paigham sirf agle page ke liye (redirect ke baad ek dafa dikhta hai)
-                if (paperSearch.Error != null)
-                {
-                    TempData["PapersNote"] = paperSearch.Error;
-                }
-
                 if (live.Note != null)
                 {
                     TempData["LiveNote"] = live.Note;

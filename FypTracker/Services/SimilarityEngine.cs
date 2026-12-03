@@ -102,14 +102,13 @@ namespace FypTracker.Services
                     .OrderByDescending(m => m.FinalScore)
                     .Take(SimilarityRules.MaxStoredMatches)
                     .ToList(),
-                PaperMatches = new List<MatchItemViewModel>(),   // papers ka percentage nahi nikalta
                 ComparedProjectCount = bestByKey.Count,
                 ComparedUniversityCount = universityIds.Count
             };
         }
 
         // ---------- 2. Save ----------
-        // Check, uske matches aur research papers database mein likhta hai. Naye check ki Id wapas deta hai.
+        // Check aur uske matches database mein likhta hai. Naye check ki Id wapas deta hai.
         public async Task<int> SaveAsync(SimilarityResultViewModel result, string description, int? userId)
         {
             // Agar cookie kisi aise user ki hai jo database se hat chuka, to guest samjho
@@ -147,45 +146,6 @@ namespace FypTracker.Services
                 });
             }
 
-            // Research papers: ExternalPapers table mein save karo (ek DOI sirf ek dafa),
-            // phir har paper ko is check se jodo
-            var seenDois = new HashSet<string>();
-
-            for (int i = 0; i < result.Papers.Count; i++)
-            {
-                var paper = result.Papers[i];
-                var doi = Cut(paper.Doi.Trim().ToLowerInvariant(), 100);
-
-                // khali DOI ya is check mein pehle aa chuka DOI chhod do
-                if (doi.Length == 0 || !seenDois.Add(doi))
-                {
-                    continue;
-                }
-
-                var entity = await _db.ExternalPapers.FirstOrDefaultAsync(p => p.ExternalId == doi);
-
-                if (entity == null)
-                {
-                    entity = new Entities.ExternalPaper
-                    {
-                        ExternalId = doi,
-                        Title = Cut(paper.Title, 500),
-                        PublicationYear = paper.Year,
-                        Url = Cut(paper.Url, 500),
-                        Authors = Cut(paper.Authors, 300),
-                        FetchedAt = DateTime.UtcNow
-                    };
-
-                    _db.ExternalPapers.Add(entity);
-                }
-
-                check.Matches.Add(new Entities.SimilarityMatch
-                {
-                    Source = Entities.MatchSource.ResearchPaper,
-                    ExternalPaper = entity
-                });
-            }
-
             _db.SimilarityChecks.Add(check);
             await _db.SaveChangesAsync();
             return check.Id;
@@ -203,8 +163,6 @@ namespace FypTracker.Services
                 .Include(c => c.Matches)
                     .ThenInclude(m => m.FypProject)
                         .ThenInclude(p => p!.University)
-                .Include(c => c.Matches)
-                    .ThenInclude(m => m.ExternalPaper)
                 .FirstOrDefaultAsync(c => c.Id == id);
 
             if (check == null)
@@ -234,18 +192,6 @@ namespace FypTracker.Services
                         return item;
                     })
                     .OrderByDescending(m => m.FinalScore)
-                    .ToList(),
-                Papers = check.Matches
-                    .Where(m => m.ExternalPaper != null)
-                    .OrderBy(m => m.Id)
-                    .Select(m => new PaperItemViewModel
-                    {
-                        Doi = m.ExternalPaper!.ExternalId,
-                        Title = m.ExternalPaper.Title,
-                        Authors = m.ExternalPaper.Authors ?? string.Empty,
-                        Year = m.ExternalPaper.PublicationYear,
-                        Url = m.ExternalPaper.Url ?? string.Empty
-                    })
                     .ToList()
             };
 

@@ -16,14 +16,6 @@ builder.Services.AddSingleton<OcrService>();       //Scanned PDF parhne wala (OC
 builder.Services.AddScoped<SimilarityEngine>(); //Poora compare karne wala, har request ke liye naya
 builder.Services.AddScoped<BrowseService>();    //Browse page aur home page ke top FYPs, har request ke liye naya
 
-// Crossref (research papers): ek tayyar HttpClient jis mein address, timeout aur naam pehle se set hain
-builder.Services.AddHttpClient<PaperSearchService>(client =>
-{
-    client.BaseAddress = new Uri("https://api.crossref.org/");
-    client.Timeout = TimeSpan.FromSeconds(8);   // 8 second se zyada intezar nahi
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("FypTracker/1.0 (student project)");
-});
-
 // Live search: universities (DSpace) ki public search API. Settings "LiveSearch" section se, na ho to defaults.
 builder.Services.Configure<LiveSearchOptions>(builder.Configuration.GetSection("LiveSearch"));
 builder.Services.AddMemoryCache();                  // ek hi search ko kuch ghante yaad rakhne ke liye
@@ -56,19 +48,6 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 
 var app = builder.Build(); //Ab tak saman register kiya, ab app asal mein bani
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-    if (args.Contains("export-seed"))          // dotnet run -- export-seed
-    {
-        await DbSeeder.ExportAsync(db, app.Environment.ContentRootPath);
-        return;
-    }
-
-    await db.Database.MigrateAsync();          // creates database + tables if missing
-    await DbSeeder.ImportAsync(db, app.Environment.ContentRootPath, app.Logger);
-}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
