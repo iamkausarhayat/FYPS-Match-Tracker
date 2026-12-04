@@ -7,7 +7,7 @@
     var filterNames = Model.UniversityFilterNames;
     var liveNote = TempData["LiveNote"] as string;
 
-    // Yeh data "Download PDF" button ke liye page mein rakha jata hai (browser PDF khud banata hai)
+    // This data is kept in the page for the "Download PDF" button (the browser builds the PDF itself)
     var reportJson = JsonSerializer.Serialize(new
     {
         title = Model.Title,
@@ -331,7 +331,7 @@
 
 <script id="reportData" type="application/json">@Html.Raw(reportJson)</script>
 
-<!-- Pop-up: project ki details dekhne ke liye (data /api/projects/{id} se aata hai) -->
+<!-- Pop-up: shows the project details (data comes from /api/projects/{id}) -->
 <div class="modal fade" id="fypModal" tabindex="-1" aria-labelledby="fypModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
@@ -365,14 +365,14 @@
 @section Scripts {
     <script src="~/lib/jspdf/jspdf.umd.min.js"></script>
     <script>
-        // ---------- PDF banana (browser mein, jsPDF se) ----------
-        // data = server ka bheja hua result (reportData JSON)
+        // ---------- Build the PDF (in the browser, using jsPDF) ----------
+        // data = the result sent by the server (reportData JSON)
         function buildReportPdf(data, JsPDF) {
             const doc = new JsPDF({ unit: 'pt', format: 'a4' });
             const W = doc.internal.pageSize.getWidth();
             const H = doc.internal.pageSize.getHeight();
             const M = 44;                 // margin
-            const bottom = H - 56;        // is se neeche text nahi jata
+            const bottom = H - 56;        // text never goes below this line
             const contentW = W - 2 * M;
             let y = 0;
 
@@ -382,7 +382,7 @@
             const verdictColors = { unique: [22, 128, 61], similar: [180, 83, 9], done: [185, 28, 28] };
             const accent = verdictColors[data.verdictClass] || verdictColors.unique;
 
-            // PDF ke standard font sirf English/Latin huroof dikha sakte hain, baqi ko '?' bana dete hain
+            // Standard PDF fonts can only render English/Latin letters; everything else becomes '?'
             function clean(text) {
                 return String(text == null ? '' : text)
                     .replace(/[‘’]/g, "'")
@@ -534,7 +534,7 @@
                     write('Why it matched: "' + m.passage + '"', { size: 9, style: 'italic', color: MUTED, indent: 10, after: 3 });
                 }
                 y += 4;
-                if (y + 8 <= bottom) {   // page ke bilkul end par ho to line nahi khenchte
+                if (y + 8 <= bottom) {   // do not draw a line at the very end of the page
                     doc.setDrawColor(226, 232, 240);
                     doc.setLineWidth(0.6);
                     doc.line(M, y, W - M, y);
@@ -570,7 +570,7 @@
                     const data = JSON.parse(document.getElementById('reportData').textContent);
                     const doc = buildReportPdf(data, window.jspdf.jsPDF);
                     const slug = String(data.title || 'idea').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-                    doc.save('FYP-report-' + (slug || 'idea') + '.pdf');   // seedha download hota hai
+                    doc.save('FYP-report-' + (slug || 'idea') + '.pdf');   // downloads directly
                 } catch (error) {
                     console.error(error);
                     alert('The PDF could not be created. Please try again.');
@@ -610,12 +610,12 @@
             const linkBox = document.getElementById('fypLink');
             const apiBase = '@Url.Content("~/api/projects")';
             const fypModal = new bootstrap.Modal(modalElement);
-            let requestNumber = 0;   // purana jawab der se aaye to ignore karne ke liye
+            let requestNumber = 0;   // ignore an older response if it arrives late
 
             function addChip(text) {
                 const chip = document.createElement('span');
                 chip.className = 'chip';
-                chip.textContent = text;   // textContent: data HTML ban kar nahi chalta (safe)
+                chip.textContent = text;   // textContent: data is never parsed as HTML (safe)
                 metaBox.appendChild(chip);
             }
 

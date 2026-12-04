@@ -19,7 +19,7 @@
         <div class="col-lg-8">
             <div class="step-card">
 
-                <!-- Optional: file se title aur abstract khud bhar do. Ye form ke BAHAR hai, is liye file save nahi hoti. -->
+                <!-- Optional: fills in the title and abstract from a file. This is OUTSIDE the form, so the file itself is not saved. -->
                 <div class="step-title"><span class="step-no"><i class="bi bi-magic"></i></span> Fill from a file (optional)</div>
 
                 <div id="adminDropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose a file to read">
@@ -150,7 +150,7 @@
         description.addEventListener('input', updateCount);
         updateCount();
 
-        // ---------- File se title aur abstract nikalna ----------
+        // ---------- Extract title and abstract from a file ----------
         (function () {
             const zone = document.getElementById('adminDropZone');
             const input = document.getElementById('adminFile');
@@ -210,7 +210,7 @@
                         return;
                     }
 
-                    // Agar form mein pehle se kuch likha hai to poochho, chupke se mita mat do
+                    // If the form already has content, ask first; do not silently overwrite it
                     const hasText = title.value.trim() || description.value.trim();
                     if (hasText && !confirm('Replace the current title and description with the text from the file?')) {
                         note.textContent = 'Nothing was changed.';

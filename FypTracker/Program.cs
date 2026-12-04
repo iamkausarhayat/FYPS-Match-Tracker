@@ -1,53 +1,53 @@
-using FypTracker.Data;   //(using) Doosre folders aur packages ki classes istemal karne ki ijazat
+using FypTracker.Data;   // Allows using classes from other namespaces and packages (using directive)
 using FypTracker.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplication.CreateBuilder(args); //App banane ka "builder". Settings (appsettings, secrets) yahin load hoti hain
+var builder = WebApplication.CreateBuilder(args); // Creates the app "builder". Settings (appsettings, secrets) are loaded here
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();     //MVC ka saman: controllers, views aur routing ke tools
+builder.Services.AddControllersWithViews();     // MVC essentials: controllers, views and routing tools
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))); //Database ka darwaza banao, address DefaultConnection se lo
-builder.Services.AddScoped<IProjectService, DbProjectService>();   //"Jab koi IProjectService maange, DbProjectService de do"
-builder.Services.AddSingleton<IEmbedder, LocalEmbedderService>();  //AI model wala helper, poori app mein ek hi
-builder.Services.AddSingleton<MeaningScorer>();    //Meaning score nikalne wala, ek hi
-builder.Services.AddSingleton<OcrService>();       //Scanned PDF parhne wala (OCR), ek hi
-builder.Services.AddScoped<SimilarityEngine>(); //Poora compare karne wala, har request ke liye naya
-builder.Services.AddScoped<BrowseService>();    //Browse page aur home page ke top FYPs, har request ke liye naya
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))); // Configure the database connection; the address comes from DefaultConnection
+builder.Services.AddScoped<IProjectService, DbProjectService>();   // When something asks for IProjectService, provide DbProjectService
+builder.Services.AddSingleton<IEmbedder, LocalEmbedderService>();  // AI model helper: a single instance for the whole app
+builder.Services.AddSingleton<MeaningScorer>();    // Meaning scorer: a single instance
+builder.Services.AddSingleton<OcrService>();       // Scanned-PDF reader (OCR): a single instance
+builder.Services.AddScoped<SimilarityEngine>(); // Runs the full comparison: a new instance per request
+builder.Services.AddScoped<BrowseService>();    // Top FYPs for the browse and home pages: a new instance per request
 
-// Live search: universities (DSpace) ki public search API. Settings "LiveSearch" section se, na ho to defaults.
+// Live search: public search API of the universities (DSpace). Settings come from the "LiveSearch" section; defaults are used if it is missing.
 builder.Services.Configure<LiveSearchOptions>(builder.Configuration.GetSection("LiveSearch"));
-builder.Services.AddMemoryCache();                  // ek hi search ko kuch ghante yaad rakhne ke liye
+builder.Services.AddMemoryCache();                  // Caches a search result for a few hours
 builder.Services.AddHttpClient<DSpaceClient>(client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(8);       // ek request par 8 second se zyada intezar nahi
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("FypTracker/1.0 (student project)");   // sites ko pata ho ke kaun hai
+    client.Timeout = TimeSpan.FromSeconds(8);       // Wait at most 8 seconds for a single request
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("FypTracker/1.0 (student project)");   // Lets sites know who is calling
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
-builder.Services.AddScoped<LiveSearchService>();    // har request ke liye naya
+builder.Services.AddScoped<LiveSearchService>();    // New instance per request
 
-// Suggestion box: template (offline) + optional AI. Timeout 10 second, uske baad template.
+// Suggestion box: template (offline) + optional AI. 10-second timeout, after which the template is used.
 builder.Services.AddHttpClient<ISuggestionService, SuggestionService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 
-// Login: ek cookie jis mein user ka naam aur role hota hai
+// Login: a cookie that holds the user's name and role
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
-        options.LoginPath = "/Account/AdminLogin";          // bina login wale yahan bheje jate hain
-        options.AccessDeniedPath = "/Account/AccessDenied"; // galat role wale yahan bheje jate hain
+        options.LoginPath = "/Account/AdminLogin";          // Users who are not logged in are redirected here
+        options.AccessDeniedPath = "/Account/AccessDenied"; // Users with the wrong role are redirected here
         options.Cookie.Name = "FypTracker.Auth";
-        options.Cookie.HttpOnly = true;                     // JavaScript cookie nahi padh sakti
+        options.Cookie.HttpOnly = true;                     // JavaScript cannot read the cookie
         options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
     });
 
-var app = builder.Build(); //Ab tak saman register kiya, ab app asal mein bani
+var app = builder.Build(); // Everything has been registered so far; now the app is actually built
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -56,19 +56,19 @@ if (!app.Environment.IsDevelopment())
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
-app.UseStatusCodePagesWithReExecute("/Home/Status", "?code={0}"); //404/403 jaisay codes ko hamare khoobsurat /Home/Status page par bhej do
+app.UseStatusCodePagesWithReExecute("/Home/Status", "?code={0}"); // Redirect status codes such as 404/403 to our custom /Home/Status page
 
-app.UseHttpsRedirection(); //http:// ko https:// par bhej do
-app.UseRouting();  //URL dekh kar tay karo kaun sa controller
+app.UseHttpsRedirection(); // Redirect http:// to https://
+app.UseRouting();  // Inspect the URL and decide which controller handles it
 
-app.UseAuthentication();   // pehle: "aap kaun hain?" cookie deko 
-app.UseAuthorization();    // phir: "kya aap ko ijazat hai?" role dekoo
+app.UseAuthentication();   // First: "Who are you?" (read the cookie)
+app.UseAuthorization();    // Then: "Are you allowed?" (check the role)
 
-app.MapStaticAssets();  //CSS, JS, tasveerein wwwroot se bhejo
+app.MapStaticAssets();  // Serve CSS, JS and images from wwwroot
 
-app.MapControllerRoute( //URL ka dhancha (neeche misaal)
+app.MapControllerRoute( // URL pattern (example below)
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
 
-app.Run(); //Ab intezar shuru: request aane do
+app.Run(); // Start listening: let requests come in

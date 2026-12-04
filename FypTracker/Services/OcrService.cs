@@ -5,16 +5,16 @@ using UglyToad.PdfPig.Content;
 
 namespace FypTracker.Services
 {
-    // Scanned PDF (CamScanner waghera) ki tasveeron se text parhta hai (OCR).
-    // Agar tessdata/eng.traineddata maujood nahi to IsAvailable = false hota hai
-    // aur app crash nahi hoti: bas saaf paigham dikhata hai.
+    // Reads text (OCR) from the images of scanned PDFs (CamScanner etc.).
+    // If tessdata/eng.traineddata is missing, IsAvailable = false
+    // and the app does not crash: it just shows a clear message.
     public class OcrService
     {
-        private const int MaxCharacters = 20000;   // description ki hadd 3000 hai, itna kaafi hai
-        private const int GoodEnoughLetters = 20;  // itne huroof mil jayen to tasveer theek parhi gayi
+        private const int MaxCharacters = 20000;   // the description limit is 3000, so this is enough
+        private const int GoodEnoughLetters = 20;  // if this many letters are found, the image was read correctly
 
         private readonly string _tessDataPath = Path.Combine(AppContext.BaseDirectory, "tessdata");
-        private readonly SemaphoreSlim _gate = new(1, 1);   // OCR bhari kaam hai: ek waqt mein ek hi
+        private readonly SemaphoreSlim _gate = new(1, 1);   // OCR is heavy work: only one at a time
         private readonly ILogger<OcrService> _logger;
 
         public OcrService(ILogger<OcrService> logger)
@@ -22,8 +22,8 @@ namespace FypTracker.Services
             _logger = logger;
         }
 
-        // Kya English language file maujood hai aur theek lagti hai?
-        // Asli eng.traineddata (tessdata_fast) taqreeban 4 MB ki hoti hai. Chhoti file kharab hai.
+        // Is the English language file present and valid?
+        // The real eng.traineddata (tessdata_fast) is about 4 MB. A much smaller file is corrupt.
         public bool IsAvailable
         {
             get
@@ -43,12 +43,12 @@ namespace FypTracker.Services
             await _gate.WaitAsync();
             try
             {
-                // OCR CPU par chalta hai, is liye alag thread par taake web server na ruke
+                // OCR runs on the CPU, so it runs on a separate thread to avoid blocking the web server
                 return await Task.Run(() => Run(pdfBytes, maxPages));
             }
             catch (Exception ex)
             {
-                // Engine ya native DLL ka masla: app crash nahi, bas log aur khali text
+                // Engine or native DLL problem: no crash, just log it and return empty text
                 _logger.LogError(ex, "OCR failed. tessdata path: {Path}", _tessDataPath);
                 return string.Empty;
             }
@@ -73,7 +73,7 @@ namespace FypTracker.Services
             {
                 pageCount++;
 
-                // CamScanner ki har page aam tor par ek bari tasveer hoti hai
+                // Each CamScanner page is usually one large image
                 foreach (var image in page.GetImages())
                 {
                     imageCount++;
@@ -100,7 +100,7 @@ namespace FypTracker.Services
             return text.ToString();
         }
 
-        // Ek tasveer ko kai tareeqon se try karta hai, jo pehle theek text de wohi le leta hai
+        // Tries one image in several ways and keeps the first one that yields good text
         private string ReadImage(TesseractEngine engine, IPdfImage image, int pageNumber)
         {
             string best = string.Empty;
@@ -130,7 +130,7 @@ namespace FypTracker.Services
                 }
                 catch (Exception ex)
                 {
-                    // ye tareeqa na chale to agla try hota hai
+                    // if this approach fails, the next one is tried
                     _logger.LogWarning(ex, "OCR page {Page}: could not read image using {Name}.", pageNumber, name);
                 }
             }
@@ -138,18 +138,18 @@ namespace FypTracker.Services
             return best;
         }
 
-        // Tasveer ke bytes ke mumkin roop. JPEG (CamScanner) ho to pehle seedha JPEG, kyunke
-        // PdfPig ka PNG banana JPEG par aksar galat tasveer deta hai.
+        // Possible byte forms of the image. For JPEG (CamScanner), the raw JPEG comes first, because
+        // PdfPig's PNG conversion often produces a wrong image from a JPEG.
         private List<(string Name, byte[] Bytes)> Candidates(IPdfImage image)
         {
             var list = new List<(string, byte[])>();
 
             byte[] raw = image.RawBytes.ToArray();
 
-            // 1. JPEG seedha mila? (kabhi PDF mein JPEG kisi aur parat ke andar lipta hota hai)
+            // 1. Found a JPEG directly? (sometimes the JPEG inside a PDF is wrapped in another layer)
             var jpeg = FindJpeg(raw);
 
-            // 2. ASCII85 mein lipta hua ho (kuch PDF banane wale tools aisa karte hain) to pehle kholo
+            // 2. If wrapped in ASCII85 (some PDF creation tools do this), decode it first
             if (jpeg == null)
             {
                 var decoded = DecodeAscii85(raw);
@@ -180,7 +180,7 @@ namespace FypTracker.Services
             }
             catch
             {
-                // PNG na ban saka, baqi tareeqe chalenge
+                // PNG could not be produced; the other approaches will still run
             }
 
             if (!rawIsJpeg && raw.Length > 0)
@@ -191,7 +191,7 @@ namespace FypTracker.Services
             return list;
         }
 
-        // Bytes mein JPEG dhoondta hai (FF D8 FF se shuru, FF D9 par khatam)
+        // Finds a JPEG in the bytes (starts with FF D8 FF, ends at FF D9)
         private static byte[]? FindJpeg(byte[] data)
         {
             int start = -1;
@@ -222,7 +222,7 @@ namespace FypTracker.Services
             return data[start..end];
         }
 
-        // ASCII85 ko bytes mein badalta hai. Ye ASCII85 nahi to null.
+        // Decodes ASCII85 into bytes. Returns null if the data is not ASCII85.
         private static byte[]? DecodeAscii85(byte[] data)
         {
             var output = new List<byte>(data.Length);
@@ -241,7 +241,7 @@ namespace FypTracker.Services
 
                 if (b == (byte)'~')
                 {
-                    break;   // "~>" = khatam
+                    break;   // "~>" = end of data
                 }
 
                 if (b is (byte)' ' or (byte)'\n' or (byte)'\r' or (byte)'\t' or (byte)'\f' or 0)
@@ -257,7 +257,7 @@ namespace FypTracker.Services
 
                 if (b < (byte)'!' || b > (byte)'u')
                 {
-                    return null;   // ASCII85 nahi hai
+                    return null;   // not ASCII85
                 }
 
                 group[count++] = (uint)(b - (byte)'!');

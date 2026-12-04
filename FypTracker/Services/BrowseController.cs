@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FypTracker.Controllers
 {
-    // Browse page: koi bhi (guest bhi) projects dekh sakta hai, filter laga sakta hai,
-    // aur har project ka original page khol sakta hai. Login zaroori nahi.
+    // Browse page: anyone (guests too) can view projects, apply filters,
+    // and open each project's original page. No login required.
     public class BrowseController : Controller
     {
         private readonly BrowseService _browse;
@@ -27,7 +27,7 @@ namespace FypTracker.Controllers
             }
             catch (Exception ex)
             {
-                // Database band ho to page khulta hai aur saaf paigham dikhata hai
+                // If the database is down, the page still opens and shows a clear message
                 _logger.LogError(ex, "Could not load the browse page");
                 return View(new BrowseViewModel
                 {

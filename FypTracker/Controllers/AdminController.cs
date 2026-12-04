@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FypTracker.Controllers
 {
-    [Authorize(Roles = "Admin")]   // sirf login kiya hua Admin andar aa sakta hai
+    [Authorize(Roles = "Admin")]   // only a logged-in Admin can enter
     public class AdminController : Controller
     {
         private readonly IProjectService _projects;
@@ -57,7 +57,7 @@ namespace FypTracker.Controllers
             }
             catch (Exception ex)
             {
-                // Database band: crash nahi, page khulta hai aur laal paigham dikhata hai
+                // Database is down: no crash; the page still opens and shows a red message
                 _logger.LogError(ex, "Could not load the projects list");
                 TempData["Error"] = "The projects could not be loaded right now. Please try again in a moment.";
 
@@ -97,7 +97,7 @@ namespace FypTracker.Controllers
             }
             catch (Exception ex)
             {
-                // Database ya AI model (fingerprint banate waqt) fail ho to form wapas aata hai
+                // If the database or the AI model (while creating the fingerprint) fails, the form is shown again
                 _logger.LogError(ex, "Could not add a project");
                 ModelState.AddModelError(string.Empty, "The project could not be saved. Please try again in a moment.");
                 return await FormViewAsync(model);
@@ -201,7 +201,7 @@ namespace FypTracker.Controllers
         }
 
         // POST: /Admin/ExtractText
-        // Admin form ka JavaScript file chunte hi yahan bhejta hai. Hum title aur abstract nikal kar wapas dete hain.
+        // The admin form's JavaScript posts the file here as soon as it is chosen. We extract the title and abstract and return them.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ExtractText(IFormFile? document)
@@ -234,7 +234,7 @@ namespace FypTracker.Controllers
 
         // ---------- helpers ----------
 
-        // Add/Edit form dikhata hai, university ki list ke saath
+        // Shows the Add/Edit form, together with the list of universities
         private async Task<IActionResult> FormViewAsync(ProjectFormViewModel model)
         {
             try

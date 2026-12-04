@@ -15,7 +15,7 @@ namespace FypTracker.Controllers
         private readonly AppDbContext _db;
         private readonly IConfiguration _config;
 
-        // ASP.NET ka tayyar password hasher: salt khud lagata hai aur hash banata hai
+        // ASP.NET's built-in password hasher: adds a salt automatically and produces the hash
         private readonly PasswordHasher<AppUser> _hasher = new();
 
         public AccountController(AppDbContext db, IConfiguration config)
@@ -54,7 +54,7 @@ namespace FypTracker.Controllers
 
             if (user == null || !PasswordIsCorrect(user, model.Password))
             {
-                // Ek hi paigham: hacker ko pata na chale ke email sahi tha ya password
+                // One generic message, so an attacker cannot tell whether the email or the password was correct
                 ModelState.AddModelError(string.Empty, "Email or password is incorrect.");
                 return View(model);
             }
@@ -164,8 +164,8 @@ namespace FypTracker.Controllers
                 return View(model);
             }
 
-            // Secret code configuration se aata hai. Agar wahan khali hai to koi admin nahi ban sakta.
-            // Ek ya zyada code ho sakte hain, comma se alag likhein: "code1,code2"
+            // The secret code comes from configuration. If it is empty there, nobody can register as an admin.
+            // Multiple codes are allowed, separated by commas: "code1,code2"
             var validCodes = (_config["AdminAccessCode"] ?? string.Empty)
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (validCodes.Length == 0 || !validCodes.Contains(model.AccessCode.Trim()))
@@ -199,7 +199,7 @@ namespace FypTracker.Controllers
 
         // ---------------- LOGOUT ----------------
 
-        // POST, taake koi doosri website sirf link se aap ko logout na kar sake
+        // POST, so another website cannot log the user out with just a link
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
@@ -223,14 +223,14 @@ namespace FypTracker.Controllers
             return result != PasswordVerificationResult.Failed;
         }
 
-        // Cookie banata hai: id, naam aur role
+        // Builds the auth cookie: id, name and role
         private async Task SignInUserAsync(AppUser user)
         {
             var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Name, user.FullName),
-                new Claim(ClaimTypes.Role, user.Role.ToString())   // "Student" ya "Admin"
+                new Claim(ClaimTypes.Role, user.Role.ToString())   // "Student" or "Admin"
             };
 
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

@@ -11,13 +11,13 @@ namespace FypTracker.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // 1) Title ab unique nahi (alag universities ke titles same ho sakte hain).
-            //    Index pehle hatana zaroori hai, warna column ki length badal nahi sakti.
+            // 1) Title is no longer unique (different universities can have the same title).
+            //    The index must be dropped first, otherwise the column length cannot be changed.
             migrationBuilder.DropIndex(
                 name: "IX_FypProjects_Title",
                 table: "FypProjects");
 
-            // 2) Lambe titles / abstracts / supervisor naam ke liye columns bade kiye
+            // Columns enlarged for long titles / abstracts / supervisor names
             migrationBuilder.AlterColumn<string>(
                 name: "Title",
                 table: "FypProjects",
@@ -67,8 +67,8 @@ namespace FypTracker.Migrations
                     table.PrimaryKey("PK_Universities", x => x.Id);
                 });
 
-            // 4) Starting data. Ye FOREIGN KEY lagane se PEHLE honi chahiye
-            //    (isi liye is file ko hath se theek kiya gaya hai).
+            // 4) Starting data. This must come BEFORE adding the FOREIGN KEY
+            //    (which is why this file was fixed by hand).
             migrationBuilder.InsertData(
                 table: "Universities",
                 columns: new[] { "Id", "ApiBaseUrl", "Country", "Name", "ShortName", "SourceType", "Website" },
@@ -86,7 +86,7 @@ namespace FypTracker.Migrations
                 columns: new[] { "Id", "Name" },
                 values: new object[] { 5, "Other / Not specified" });
 
-            // 5) FypProjects mein naye columns. Purane projects ko UniversityId = 1 (NUML) milta hai.
+            // 5) New columns on FypProjects. Existing projects get UniversityId = 1 (NUML).
             migrationBuilder.AddColumn<int>(
                 name: "UniversityId",
                 table: "FypProjects",
@@ -157,8 +157,8 @@ namespace FypTracker.Migrations
                 maxLength: 200,
                 nullable: true);
 
-            // 6) Code mein pehle se likhe 8 sample projects (Id 1 se 8) nakli hain,
-            //    unhein "Sample Data" university (Id 2) mein daal do.
+            // 6) The 8 sample projects hard-coded in the code (Id 1 to 8) are fake,
+            //    so move them to the "Sample Data" university (Id 2).
             for (int id = 1; id <= 8; id++)
             {
                 migrationBuilder.UpdateData(
@@ -169,7 +169,7 @@ namespace FypTracker.Migrations
                     value: 2);
             }
 
-            // 7) Indexes aur foreign key
+            // 7) Indexes and foreign key
             migrationBuilder.CreateIndex(
                 name: "IX_Universities_Name",
                 table: "Universities",
@@ -231,7 +231,7 @@ namespace FypTracker.Migrations
             migrationBuilder.DropColumn(name: "IsAward", table: "FypProjects");
             migrationBuilder.DropColumn(name: "AwardText", table: "FypProjects");
 
-            // Agar naye lambe titles save ho chuke hon to Title wali line fail ho sakti hai
+            // If new long titles have already been saved, the Title line may fail
             migrationBuilder.AlterColumn<string>(
                 name: "Title",
                 table: "FypProjects",

@@ -10,7 +10,7 @@
         public string SupervisorName { get; set; } = string.Empty;
         public int Year { get; set; }
 
-        // University ka naam ya short naam (jaise "NUML"). Khali ho to default university lagti hai.
+        // University name or short name (e.g. "NUML"). If empty, the default university is used.
         public string University { get; set; } = string.Empty;
 
         // Link to the original project page (can be empty)

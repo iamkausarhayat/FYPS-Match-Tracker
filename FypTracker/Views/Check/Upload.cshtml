@@ -135,7 +135,7 @@
 
             let lastAutoTitle = '';
             let lastAutoDescription = '';
-            let requestNumber = 0;   // purane (der se aane wale) jawab ignore karne ke liye
+            let requestNumber = 0;   // ignore stale (late) responses
 
             // Open the file picker by click or keyboard
             zone.addEventListener('click', () => input.click());
@@ -238,7 +238,7 @@
                     const response = await fetch(extractUrl, { method: 'POST', body: data });
                     const result = await response.json();
 
-                    if (myRequest !== requestNumber) { return; }   // user ne dusri file chun li
+                    if (myRequest !== requestNumber) { return; }   // the user picked another file
 
                     if (!result.ok) {
                         extractNote.textContent = '';

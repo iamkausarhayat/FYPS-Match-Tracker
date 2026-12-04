@@ -4,7 +4,7 @@ namespace FypTracker.Models
 {
     public class CheckIdeaViewModel
     {
-        // File OPTIONAL hai: student sirf title aur description likh kar bhi check kar sakta hai
+        // The file is OPTIONAL: a student can also check by typing just the title and description
         [Display(Name = "Proposal file")]
         public IFormFile? Document { get; set; }
 

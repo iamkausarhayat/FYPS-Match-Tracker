@@ -10,29 +10,29 @@ namespace FypTracker.Services
 {
     public record ExtractedDocument(string Title, string Description, bool FoundAbstract = false);
 
-    // Kacha text + ye ke OCR use hua, ya scanned file thi magar OCR maujood na tha
+    // Raw text + whether OCR was used, or the file was scanned but OCR was not available
     public record RawText(string Text, bool UsedOcr, bool ScannedButNoOcr);
 
-    // Controller ko wapas milne wala tayyar jawab. Message: Ok=false par ghalti, Ok=true par note.
+    // Ready-made result returned to the controller. Message: an error when Ok=false, a note when Ok=true.
     public record FileExtractionResult(bool Ok, string Title, string Description, string Message);
 
-    // Uploaded file (PDF, DOCX, TXT) se text nikalta hai aur Title + Description bana deta hai.
-    // Student wala page aur Admin wala form dono isi ko istemal karte hain.
+    // Extracts text from an uploaded file (PDF, DOCX, TXT) and produces a Title + Description.
+    // Used by both the student page and the admin form.
     public static class DocumentTextExtractor
     {
-        private const int MaxPdfPages = 30;            // bohat bari PDF par waqt zaya na ho
-        private const int MaxOcrPages = 8;             // OCR dheela hota hai, is liye kam pages
-        private const int MinLettersForTextLayer = 80; // is se kam huroof = PDF mein asal text nahi (scan hai)
+        private const int MaxPdfPages = 30;            // avoid wasting time on a very large PDF
+        private const int MaxOcrPages = 8;             // OCR is slow, so fewer pages
+        private const int MinLettersForTextLayer = 80; // fewer letters than this = the PDF has no real text (it is a scan)
         private const long MaxXmlBytes = 20 * 1024 * 1024;
         private const long MaxFileBytes = 5 * 1024 * 1024;
         private const int MaxTitleLength = 150;
         private const int MaxDescriptionLength = 3000;
-        private const int TitleSearchLines = 25;       // title pehli itni lines mein dhoondte hain
+        private const int TitleSearchLines = 25;       // the title is searched for in this many leading lines
 
-        // ---------- Title mein se nikalne wali lines (cover page ka kachra) ----------
-        // Is list ko aap apni zaroorat ke mutabiq badal sakte hain.
+        // ---------- Lines to remove from the title (cover-page junk) ----------
+        // You can change this list to suit your needs.
 
-        // In lafzon wali line HAMESHA kachra hai (university ka naam, certificate waghera)
+        // A line containing these words is ALWAYS junk (university name, certificate, etc.)
         private static readonly Regex StrongJunk = new(
             @"\b(universit\w*|department|faculty|institute|college|campus|numl|thesis|dissertation|certificate|" +
             @"declaration|acknowledg\w*|approval|approved|submitted|supervis\w*|abstract|contents|prepared|dedication)\b" +
@@ -41,42 +41,42 @@ namespace FypTracker.Services
             @"|^\s*(by|name|names|id|students?|members?|group|team|date|advisor|co-?supervisor|roll|reg)\s*[:\-]|^\s*(table|list)\s+of\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // Wo lines jo SIRF "Project Report" / "Proposal" / "Documentation" jaisay lafzon se bani hon.
-        // "Parking Report Generator" jaisa asal title is mein nahi aata (us mein aur lafz bhi hain).
+        // Lines made ONLY of words like "Project Report" / "Proposal" / "Documentation".
+        // A real title such as "Parking Report Generator" does not match (it contains other words).
         private static readonly Regex WeakJunk = new(
             @"^\s*(a\s+|the\s+)?(project\s+|fyp\s+)?(report|proposal|documentation|document|synopsis|project)(\s+(report|proposal|documentation|document))?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // "1. Introduction", "Chapter 1", "Keywords: ..." jaisi headings title nahi hoti
+        // Headings such as "1. Introduction", "Chapter 1", "Keywords: ..." are not titles
         private static readonly Regex HeadingLine = new(
             @"^\s*((chapter|section)\s*\w+|(\d+\.?\s+)?introduction|key\s*words?\s*[:\-].*|index\s+terms.*)\s*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // "FINAL YEAR PROJECT REPORT" jaisi line. Cover page par asal title aksar iske BAAD aata hai.
+        // A line like "FINAL YEAR PROJECT REPORT". On a cover page the real title usually comes AFTER it.
         private static readonly Regex ReportMarker = new(
             @"^\s*(a\s+|the\s+)?((final\s+year|fyp)\s+)?(project\s+)?(report|thesis|dissertation|proposal|synopsis)\s*$" +
             @"|^\s*(final\s+year|fyp)\s+project(\s+(report|proposal|thesis))?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // "Title: Smart Parking System" jaisi line
+        // A line like "Title: Smart Parking System"
         private static readonly Regex TitleLabel = new(
             @"^(project\s+)?title\s*[:\-–—]\s*(.+)$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // ---------- Abstract dhoondne ke qaide ----------
+        // ---------- Rules for finding the abstract ----------
 
-        // "Abstract", "ABSTRACT:", "Abstract - text..." ya "Executive Summary"
+        // "Abstract", "ABSTRACT:", "Abstract - text..." or "Executive Summary"
         private static readonly Regex AbstractHeading = new(
             @"^\s*(abstract|executive\s+summary)\b[\s.:\-–—]*(.*)$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // Abstract yahan khatam hota hai
+        // The abstract ends here
         private static readonly Regex AbstractEnd = new(
             @"^\s*(key\s*words?|index\s+terms|table\s+of\s+contents|contents|acknowledg\w*|dedication|" +
             @"list\s+of\s+\w+|chapter\s*(1|one|i)\b|1\.?\s+introduction|introduction)\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // "Abstract ........ iii" (fehrist ki line) abstract nahi hoti
+        // "Abstract ........ iii" (a table-of-contents line) is not an abstract
         private static readonly Regex PageNumberOnly = new(
             @"^(\d{1,3}|[ivxlc]{1,6})$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -87,7 +87,7 @@ namespace FypTracker.Services
         };
 
         // =====================================================================
-        // 0. File ki jaanch (size, type)
+        // 0. File validation (size, type)
         // =====================================================================
         public static string? Validate(IFormFile? file)
         {
@@ -116,7 +116,7 @@ namespace FypTracker.Services
         }
 
         // =====================================================================
-        // 1. Ek hi call: file -> Title + Description (+ saaf paigham)
+        // 1. Single call: file -> Title + Description (+ clear message)
         // =====================================================================
         public static async Task<FileExtractionResult> ExtractAsync(IFormFile file, OcrService? ocr, string manualHint)
         {
@@ -165,13 +165,13 @@ namespace FypTracker.Services
         }
 
         // =====================================================================
-        // 2. File se kacha text
+        // 2. Raw text from the file
         // =====================================================================
         public static async Task<RawText> ReadTextAsync(IFormFile file, OcrService? ocr = null)
         {
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
 
-            // Memory mein copy: PDF reader ko seekable data chahiye
+            // Copy into memory: the PDF reader needs seekable data
             using var memory = new MemoryStream();
             await file.CopyToAsync(memory);
             var bytes = memory.ToArray();
@@ -190,7 +190,7 @@ namespace FypTracker.Services
         }
 
         // =====================================================================
-        // 3. Kacha text -> Title + Description
+        // 3. Raw text -> Title + Description
         // =====================================================================
         public static ExtractedDocument Split(string rawText, string fileName)
         {
@@ -210,14 +210,14 @@ namespace FypTracker.Services
             var (foundTitle, titleIndex) = FindTitle(lines);
             var title = foundTitle ?? TitleFromFileName(fileName);
 
-            // --- Description: pehle "Abstract" dhoondo ---
+            // --- Description: look for the "Abstract" first ---
             var abstractText = FindAbstract(lines);
             if (abstractText != null)
             {
                 return new ExtractedDocument(title, Cut(abstractText, MaxDescriptionLength), true);
             }
 
-            // --- Abstract nahi mila: title ke baad ka text, cover page ka kachra hata kar ---
+            // --- No abstract found: use the text after the title, minus cover-page junk ---
             var after = lines.Skip(titleIndex + 1).Where(line => !IsJunkLine(line)).ToList();
             var description = string.Join(" ", after);
 
@@ -236,12 +236,12 @@ namespace FypTracker.Services
 
         // ---------- title ----------
 
-        // (title, uski line ka number). Nahi mila to (null, -1).
+        // (title, its line number). If not found, (null, -1).
         private static (string? Title, int Index) FindTitle(List<string> lines)
         {
             int limit = Math.Min(lines.Count, TitleSearchLines);
 
-            // 1. Agar "Title: ..." likha ho to wohi sab se pakka hai
+            // 1. If "Title: ..." is present, it is the most reliable
             for (int i = 0; i < limit; i++)
             {
                 var label = TitleLabel.Match(lines[i]);
@@ -251,8 +251,8 @@ namespace FypTracker.Services
                 }
             }
 
-            // 2. Cover page: university ka naam (jo aksar 2 lines mein toot jata hai) "FINAL YEAR PROJECT REPORT"
-            //    se pehle aata hai. Is liye us line ke baad se dhoondna shuru karte hain.
+            // 2. Cover page: the university name (often split across 2 lines) comes before "FINAL YEAR PROJECT REPORT".
+            //    So we start searching after that line.
             int start = 0;
             for (int i = 0; i < limit; i++)
             {
@@ -272,13 +272,13 @@ namespace FypTracker.Services
             var found = FindFrom(lines, start, limit);
             if (found.Title == null && start > 0)
             {
-                found = FindFrom(lines, 0, limit);   // marker ke baad kuch na mila to shuru se dekho
+                found = FindFrom(lines, 0, limit);   // if nothing is found after the marker, search from the start
             }
 
             return found;
         }
 
-        // Pehli aisi line jo title jaisi ho aur cover page ka kachra na ho
+        // The first line that looks like a title and is not cover-page junk
         private static (string? Title, int Index) FindFrom(List<string> lines, int from, int limit)
         {
             for (int i = from; i < limit; i++)
@@ -294,7 +294,7 @@ namespace FypTracker.Services
             return (null, -1);
         }
 
-        // Lamba title PDF mein 2-3 lines mein toot jata hai: agli lines bhi jod lo (sirf pakki surat mein)
+        // A long title often breaks across 2-3 lines in a PDF: join the following lines too (only when confident)
         private static (string? Title, int Index) Extend(List<string> lines, int index, string first)
         {
             string title = first;
@@ -347,7 +347,7 @@ namespace FypTracker.Services
             return text.Any(char.IsLetter) && text == text.ToUpperInvariant();
         }
 
-        // POORA CAPITAL title ko Title Case bana do: "SMART PARKING" -> "Smart Parking"
+        // Convert an ALL-CAPS title to Title Case: "SMART PARKING" -> "Smart Parking"
         private static string Tidy(string title, bool forceTitleCase = false)
         {
             title = title.Trim().Trim('"', '“', '”');
@@ -374,7 +374,7 @@ namespace FypTracker.Services
 
                 var inline = heading.Groups[2].Value.Trim();
 
-                // "Abstract ..... iii" fehrist ki line hai, asal abstract nahi
+                // "Abstract ..... iii" is a table-of-contents line, not the real abstract
                 if (PageNumberOnly.IsMatch(inline))
                 {
                     continue;
@@ -406,7 +406,7 @@ namespace FypTracker.Services
 
                 var text = string.Join(" ", parts).Trim();
 
-                // Itna chhota ho to ye asal abstract nahi, agla "Abstract" dekho
+                // If it is this short it is not the real abstract; look for the next "Abstract"
                 if (text.Length >= 80)
                 {
                     return text;
@@ -422,13 +422,13 @@ namespace FypTracker.Services
         {
             var layerText = ReadPdfTextLayer(bytes);
 
-            // PDF mein asal text maujood hai
+            // The PDF contains real text
             if (LetterCount(layerText) >= MinLettersForTextLayer)
             {
                 return new RawText(layerText, false, false);
             }
 
-            // Text nahi (scan / CamScanner): OCR ki koshish
+            // No text (scan / CamScanner): try OCR
             if (ocr == null || !ocr.IsAvailable)
             {
                 return new RawText(layerText, false, true);
@@ -449,7 +449,7 @@ namespace FypTracker.Services
 
                 if (text.Length > 20000)
                 {
-                    break;   // description ki hadd 3000 hai, itna kaafi hai
+                    break;   // the description limit is 3000, so this is enough
                 }
             }
 
@@ -458,7 +458,7 @@ namespace FypTracker.Services
 
         private static string ReadDocx(Stream stream)
         {
-            // .docx asal mein ek zip hai. Text word/document.xml mein hota hai.
+            // .docx is really a zip file. The text is in word/document.xml.
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
             var entry = zip.GetEntry("word/document.xml")
                         ?? throw new InvalidDataException("This is not a valid .docx file.");

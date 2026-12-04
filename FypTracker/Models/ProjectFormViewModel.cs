@@ -17,8 +17,8 @@ namespace FypTracker.Models
         [Required(ErrorMessage = "Please select a department.")]
         public string Department { get; set; } = string.Empty;
 
-        // "string?" zaroori hai: bina ? ke ASP.NET is field ko required samajhta hai.
-        // Supervisor optional hai, kyunke bohat si universities ye publish nahi karti.
+        // "string?" matters: without the ?, ASP.NET treats this field as required.
+        // Supervisor is optional, because many universities do not publish it.
         [StringLength(100, MinimumLength = 3, ErrorMessage = "Supervisor name must be 3 to 100 characters.")]
         [Display(Name = "Supervisor name (optional)")]
         public string? SupervisorName { get; set; }
@@ -26,7 +26,7 @@ namespace FypTracker.Models
         [Range(1990, 2035, ErrorMessage = "Enter a year between 1990 and 2035.")]
         public int Year { get; set; }
 
-        // Khali chhor sakte hain (sirf title wala project, "Title only" ka nishaan lagega)
+        // Can be left empty (a title-only project gets the "Title only" mark)
         [StringLength(3000, MinimumLength = 50, ErrorMessage = "Description must be 50 to 3000 characters, or leave it empty if only the title is known.")]
         public string? Description { get; set; }
 

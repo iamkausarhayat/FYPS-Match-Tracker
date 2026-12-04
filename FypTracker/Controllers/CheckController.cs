@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FypTracker.Controllers
 {
-    // Guest bhi use kar sakta hai, is liye [Authorize] nahi.
+    // Guests can use this too, so there is no [Authorize].
     public class CheckController : Controller
     {
         private static readonly HashSet<string> AllowedExtensions =
@@ -36,7 +36,7 @@ namespace FypTracker.Controllers
         }
 
         // POST: /Check/ExtractText
-        // Page ka JavaScript file chunte hi yahan bhejta hai. Hum text nikal kar title/description wapas dete hain.
+        // The page's JavaScript posts the file here as soon as it is chosen. We extract the text and return the title/description.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ExtractText(IFormFile? document)
@@ -72,8 +72,8 @@ namespace FypTracker.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Upload(CheckIdeaViewModel model)
         {
-            // File optional hai. Agar student ne file di hai tabhi check karo
-            // (browser par bharosa nahi: file server par dobara check hoti hai)
+            // The file is optional. Validate it only if the student provided one
+            // (never trust the browser: the file is validated again on the server)
             if (model.Document != null)
             {
                 var fileError = ValidateFile(model.Document);
@@ -90,16 +90,16 @@ namespace FypTracker.Controllers
 
             try
             {
-                // File na ho to naam khali rehta hai (result page par "File:" nahi dikhta)
+                // With no file, the name stays empty (the result page then hides the "File:" line)
                 var fileName = model.Document != null ? Path.GetFileName(model.Document.FileName) : string.Empty;
                 var title = model.Title.Trim();
                 var description = model.Description.Trim();
 
-                // 0. Live search: universities se naye candidates mangwa kar database mein daalta hai.
-                //    Ye fail ho to bhi check chalta rehta hai.
+                // 0. Live search: fetches new candidates from the universities and stores them in the database.
+                //    The check continues even if this fails.
                 var live = await _live.TopUpAsync(title, description);
 
-                // 1. Sab universities ke saved FYPs se comparison
+                // 1. Compare against the saved FYPs of all universities
                 var result = await _engine.CheckAsync(title, description, (model.SupervisorName ?? string.Empty).Trim(), fileName);
 
                 // 2. Friendly suggestion (AI if switched on, otherwise our own template)
@@ -107,7 +107,7 @@ namespace FypTracker.Controllers
 
                 var id = await _engine.SaveAsync(result, description, GetCurrentUserId());
 
-                // Paigham sirf agle page ke liye (redirect ke baad ek dafa dikhta hai)
+                // Message for the next page only (shown once, after the redirect)
                 if (live.Note != null)
                 {
                     TempData["LiveNote"] = live.Note;
@@ -138,8 +138,8 @@ namespace FypTracker.Controllers
             // Old checks (before suggestions existed) have no saved suggestion: make the template one
             result.Suggestion ??= _suggestions.CreateTemplate(result);
 
-            // Login wale student ka result sirf wohi (ya Admin) dekh sakta hai.
-            // Guest ka check kisi ke naam nahi hota, wo link se khul jata hai.
+            // A logged-in student's result can be viewed only by that student (or an Admin).
+            // A guest's check belongs to no user, so it opens from the link.
             if (ownerId != null)
             {
                 var isOwner = GetCurrentUserId() == ownerId;

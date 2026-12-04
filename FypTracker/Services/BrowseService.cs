@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FypTracker.Services
 {
-    // Browse page aur home page ke liye projects dhoondta hai.
-    // Filter database mein hi lagta hai (poora data memory mein nahi aata), aur ek page mein 12 projects.
+    // Finds projects for the browse page and the home page.
+    // Filtering happens in the database (the full data is not loaded into memory), 12 projects per page.
     public class BrowseService
     {
         private readonly AppDbContext _db;
@@ -30,7 +30,7 @@ namespace FypTracker.Services
 
             var projects = _db.FypProjects.AsNoTracking().AsQueryable();
 
-            // Search: har lafz title, description, area ya authors mein hona chahiye (zyada se zyada 5 lafz)
+            // Search: every word must appear in the title, description, area or authors (at most 5 words)
             if (model.Query != null)
             {
                 var words = model.Query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -81,7 +81,7 @@ namespace FypTracker.Services
                     .Take(BrowseViewModel.PageSize))
                 .ToListAsync();
 
-            // Filter box ki choices (poore database se, filter se alag)
+            // Options for the filter boxes (from the whole database, independent of the filter)
             model.Universities = (await _db.FypProjects
                     .GroupBy(p => p.University.ShortName)
                     .Select(g => new { Name = g.Key, Count = g.Count() })
@@ -111,7 +111,7 @@ namespace FypTracker.Services
         }
 
         // ---------- Home page: top FYPs ----------
-        // Award wale projects. Agar abhi koi award wala nahi, to sab se naye projects (AreAwards = false).
+        // Award-winning projects. If there are none yet, the newest projects are used (AreAwards = false).
         public async Task<(List<BrowseItem> Items, bool AreAwards)> GetTopAsync(int take)
         {
             var awards = await ToItems(_db.FypProjects
@@ -138,7 +138,7 @@ namespace FypTracker.Services
             return (latest, false);
         }
 
-        // Kitni universities ke projects hamare paas hain
+        // How many universities have projects in our database
         public Task<int> CountUniversitiesAsync()
         {
             return _db.Universities.CountAsync(u => u.Projects.Any());
@@ -146,7 +146,7 @@ namespace FypTracker.Services
 
         // ---------- helpers ----------
 
-        // Bari EmbeddingJson load nahi hoti, sirf card ke columns aate hain
+        // The large EmbeddingJson is not loaded; only the card columns are returned
         private static IQueryable<BrowseItem> ToItems(IQueryable<Entities.FypProject> projects)
         {
             return projects.Select(p => new BrowseItem

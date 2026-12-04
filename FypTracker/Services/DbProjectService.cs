@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FypTracker.Services
 {
-    // Projects ko SQL Server mein rakhta hai.
-    // Add/Edit par project ka "meaning fingerprint" khud banata aur save karta hai.
+    // Stores projects in SQL Server.
+    // On Add/Edit it creates and saves the project's "meaning fingerprint" itself.
     public class DbProjectService : IProjectService
     {
         // Description is shorter than this = we treat the project as "title only"
@@ -22,7 +22,7 @@ namespace FypTracker.Services
 
         public async Task<List<FypProject>> GetAllAsync()
         {
-            // Select se sirf zaroori columns aate hain. Bari EmbeddingJson load nahi hoti.
+            // Select returns only the necessary columns. The large EmbeddingJson is not loaded.
             return await _db.FypProjects
                 .AsNoTracking()
                 .Select(p => new FypProject
@@ -149,7 +149,7 @@ namespace FypTracker.Services
                 return false;
             }
 
-            // Fingerprint tab dobara banta hai jab title ya description badle
+            // The fingerprint is rebuilt when the title or description changes
             bool textChanged = entity.Title != project.Title
                             || entity.Description != project.Description
                             || entity.EmbeddingJson == null;
@@ -201,7 +201,7 @@ namespace FypTracker.Services
 
         // ---------- helpers ----------
 
-        // Name ya short name se university dhoondta hai. Naam khali ho to pehli university (Id sab se chhoti).
+        // Finds a university by name or short name. If the name is empty, the first university (lowest Id) is used.
         private async Task<Entities.University?> FindUniversityAsync(string? nameOrShort)
         {
             var key = (nameOrShort ?? string.Empty).Trim();
@@ -232,7 +232,7 @@ namespace FypTracker.Services
             return trimmed.Length <= maxLength ? trimmed : trimmed.Substring(0, maxLength);
         }
 
-        // Link sirf tab rakhte hain jab wo sach mein http ya https ho (warna null)
+        // Keep the link only if it is really http or https (otherwise null)
         private static string? CleanUrl(string? url)
         {
             if (string.IsNullOrWhiteSpace(url))
@@ -248,7 +248,7 @@ namespace FypTracker.Services
             return ok && trimmed.Length <= 500 ? trimmed : null;
         }
 
-        // DataQuality aur ContentHash (duplicate pakadne ka nishan) set karta hai
+        // Sets DataQuality and ContentHash (the mark used to detect duplicates)
         private static void ApplyTextInfo(Entities.FypProject entity)
         {
             entity.DataQuality = (entity.Description ?? string.Empty).Trim().Length >= MinFullDescriptionLength
@@ -258,7 +258,7 @@ namespace FypTracker.Services
             entity.ContentHash = ContentHasher.Create(entity.Title, entity.Description);
         }
 
-        // Title + description se fingerprint bana kar project mein rakh deta hai
+        // Builds the fingerprint from title + description and stores it on the project
         private async Task FillFingerprintAsync(Entities.FypProject entity)
         {
             var fingerprint = await _scorer.CreateFingerprintAsync(entity.Title, entity.Description);

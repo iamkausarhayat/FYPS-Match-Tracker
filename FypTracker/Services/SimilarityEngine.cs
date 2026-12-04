@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FypTracker.Services
 {
-    // Ek idea ko tamam universities ke saved projects se compare karta hai,
-    // result ko database mein save karta hai, aur wapis load bhi karta hai.
+    // Compares an idea against the saved projects of all universities,
+    // saves the result to the database, and loads it back.
     public class SimilarityEngine
     {
         private readonly AppDbContext _db;
@@ -22,7 +22,7 @@ namespace FypTracker.Services
         public async Task<SimilarityResultViewModel> CheckAsync(
             string title, string description, string supervisorName, string fileName)
         {
-            // Student ke idea ka naya fingerprint (AI model use hota hai)
+            // New fingerprint of the student's idea (uses the AI model)
             var student = await _scorer.CreateFingerprintAsync(title, description);
             var studentText = $"{title} {description}";
 
@@ -33,8 +33,8 @@ namespace FypTracker.Services
 
             bool changed = false;
 
-            // Same project do bar aaye (jaise COMSATS ka 2021 aur 2024 wala) to sirf ek gina jata hai.
-            // Key = ContentHash. Hash khali ho to usi waqt bana kar save kar dete hain.
+            // The same project appearing twice (e.g. COMSATS 2021 and 2024) is counted only once.
+            // Key = ContentHash. If the hash is empty, it is created and saved right away.
             var bestByKey = new Dictionary<string, MatchItemViewModel>();
             var universityIds = new HashSet<int>();
 
@@ -42,7 +42,7 @@ namespace FypTracker.Services
             {
                 var fingerprint = FingerprintSerializer.Deserialize(project.EmbeddingJson);
 
-                // Fingerprint nahi hai (ya model badal gaya) to abhi bana kar save kar do
+                // If there is no fingerprint (or the model changed), create it now and save it
                 if (fingerprint == null || project.EmbeddingModel != SimilarityRules.EmbeddingModelName)
                 {
                     fingerprint = await _scorer.CreateFingerprintAsync(project.Title, project.Description);
@@ -68,7 +68,7 @@ namespace FypTracker.Services
 
                 universityIds.Add(project.UniversityId);
 
-                // Duplicate mile to jis ka score zyada ho wo rakho
+                // On duplicates, keep the one with the higher score
                 if (!bestByKey.TryGetValue(project.ContentHash!, out var existing)
                     || match.FinalScore > existing.FinalScore)
                 {
@@ -96,10 +96,10 @@ namespace FypTracker.Services
         }
 
         // ---------- 2. Save ----------
-        // Check aur uske matches database mein likhta hai. Naye check ki Id wapas deta hai.
+        // Writes the check and its matches to the database. Returns the Id of the new check.
         public async Task<int> SaveAsync(SimilarityResultViewModel result, string description, int? userId)
         {
-            // Agar cookie kisi aise user ki hai jo database se hat chuka, to guest samjho
+            // If the cookie belongs to a user who no longer exists in the database, treat as a guest
             if (userId != null && !await _db.Users.AnyAsync(u => u.Id == userId))
             {
                 userId = null;
@@ -140,7 +140,7 @@ namespace FypTracker.Services
         }
 
         // ---------- 3. Load ----------
-        // Save kiya hua check wapis Result page ke format mein. Nahi mila to null.
+        // Loads a saved check back in the Result page format. Returns null if not found.
         public async Task<(SimilarityResultViewModel Result, int? OwnerId)?> LoadAsync(int id)
         {
             var check = await _db.SimilarityChecks
@@ -206,8 +206,8 @@ namespace FypTracker.Services
             }
         }
 
-        // Database project -> result page card (scores baad mein bharte hain).
-        // Project ke saath Department aur University load honi chahiye.
+        // Database project -> result page card (scores are filled in later).
+        // The project must be loaded together with its Department and University.
         private static MatchItemViewModel ToMatch(Entities.FypProject p)
         {
             var parts = new List<string>();
@@ -232,7 +232,7 @@ namespace FypTracker.Services
             };
         }
 
-        // Sirf http / https link aage jaata hai (javascript: jaise khatarnak links nahi)
+        // Only http / https links pass through (no dangerous links such as javascript:)
         private static string? SafeUrl(string? url)
         {
             if (string.IsNullOrWhiteSpace(url))

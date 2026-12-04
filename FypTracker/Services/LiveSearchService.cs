@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace FypTracker.Services
 {
-    // Live search ka nateeja: kaun si site chali, kaun si nahi, kitne naye project mile
+    // Result of the live search: which sites responded, which did not, and how many new projects were found
     public class LiveSearchResult
     {
         public bool Skipped { get; set; }
@@ -17,7 +17,7 @@ namespace FypTracker.Services
         public List<string> Reached { get; } = new();
         public List<string> Failed { get; } = new();
 
-        // Student ko result page par dikhane wala chhota paigham (null = kuch kehna nahi)
+        // Short message shown to the student on the result page (null = nothing to say)
         public string? Note
         {
             get
@@ -52,12 +52,12 @@ namespace FypTracker.Services
         }
     }
 
-    // Student ke "Analyze" dabane par: pehle universities (DSpace) se naye candidates mangwata hai,
-    // unke fingerprint bana kar database (cache) mein daalta hai. Phir SimilarityEngine sab se compare karta hai.
-    // Ye kabhi exception bahar nahi phenkta: live search fail ho to bhi check chalta rehta hai.
+    // When the student presses "Analyze": first fetches new candidates from the universities (DSpace),
+    // creates their fingerprints and stores them in the database (cache). Then SimilarityEngine compares against everything.
+    // This never throws an exception: if live search fails, the check still continues.
     public class LiveSearchService
     {
-        // Doosri universities ke projects ka department pata nahi hota, is liye ye (migration se pehle se maujood hai)
+        // The department of other universities' projects is unknown, so this one is used (it already exists since the migration)
         private const string FallbackDepartmentName = "Other / Not specified";
 
         private readonly AppDbContext _db;
@@ -107,7 +107,7 @@ namespace FypTracker.Services
 
         private async Task RunAsync(string title, string description, LiveSearchResult result)
         {
-            // 1. Chhoti keyword queries
+            // 1. Short keyword queries
             var queries = KeywordQueryBuilder.Build(title, description, _options.MaxQueries);
 
             var universities = await _db.Universities
@@ -121,7 +121,7 @@ namespace FypTracker.Services
                 return;
             }
 
-            // 2. Sab universities se ek saath mangwao (kul 10 second ki hadd)
+            // 2. Query all universities at the same time (10-second overall limit)
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(_options.FetchTimeoutSeconds));
 
             var fetched = await Task.WhenAll(universities.Select(u => FetchAsync(u, queries, timeout.Token)));
@@ -154,7 +154,7 @@ namespace FypTracker.Services
                 return;
             }
 
-            // 3. Jo pehle se database mein hain unhein nikal do (uuid se, aur same content se)
+            // 3. Remove the ones already in the database (by uuid and by identical content)
             var uuids = candidates.Select(c => c.Item.Uuid).Distinct().ToList();
             var hashes = candidates.Select(c => c.Hash).Distinct().ToList();
 
@@ -183,7 +183,7 @@ namespace FypTracker.Services
                     continue;
                 }
 
-                // Same university ka same project (jaise COMSATS ka 2021 aur 2024 wala) sirf ek bar
+                // The same project of the same university (e.g. COMSATS 2021 and 2024) is counted only once
                 if (!knownHashes.Add($"{candidate.University.Id}|{candidate.Hash}"))
                 {
                     continue;
@@ -197,7 +197,7 @@ namespace FypTracker.Services
                 return;
             }
 
-            // 4. Fingerprint banana dheema hai, is liye pehle un ko jo student ke lafzon se zyada milte hain
+            // 4. Creating fingerprints is slow, so the ones closest to the student's words go first
             string studentText = $"{title} {description}";
 
             var ranked = fresh
@@ -219,7 +219,7 @@ namespace FypTracker.Services
                 return;
             }
 
-            // 5. Fingerprint (time ki hadd ke andar) aur save
+            // 5. Create fingerprints (within the time limit) and save
             var stopwatch = Stopwatch.StartNew();
             var budget = TimeSpan.FromSeconds(_options.EmbedBudgetSeconds);
             int added = 0;
@@ -261,10 +261,10 @@ namespace FypTracker.Services
             }
             catch (Exception ex)
             {
-                // Jaise do students ne ek hi waqt wahi project save karna chaha. Ye check ko nahi rokta.
+                // e.g. two students tried to save the same project at the same time. This does not stop the check.
                 _logger.LogWarning(ex, "Could not save the live projects (maybe another check saved them first)");
 
-                // Warna ye adhoore records agli SaveChanges (engine ki) ko bhi tora denge
+                // Otherwise these half-finished records would also break the engine's next SaveChanges
                 foreach (var entry in _db.ChangeTracker.Entries<Entities.FypProject>()
                              .Where(e => e.State == EntityState.Added)
                              .ToList())
@@ -274,7 +274,7 @@ namespace FypTracker.Services
             }
         }
 
-        // Ek university se saari queries chalata hai. Ok = kam az kam ek query chali.
+        // Runs all queries against one university. Ok = at least one query succeeded.
         private async Task<(Entities.University University, List<DSpaceItem> Items, bool Ok)> FetchAsync(
             Entities.University university, List<string> queries, CancellationToken ct)
         {
@@ -336,7 +336,7 @@ namespace FypTracker.Services
             var yearMatch = Regex.Match(item.DateIssued ?? string.Empty, @"(19|20)\d{2}");
             if (!yearMatch.Success || !int.TryParse(yearMatch.Value, out int year) || year < 1990 || year > 2035)
             {
-                return null;   // saal ke bina project save nahi hota
+                return null;   // a project without a year is not saved
             }
 
             string text = (item.Abstract ?? string.Empty).Trim();
@@ -352,12 +352,12 @@ namespace FypTracker.Services
         {
             var university = c.University;
 
-            // "Open original" ka link har site ke item ki uuid se banta hai
+            // The "Open original" link is built from the item's uuid on each site
             string site = !string.IsNullOrWhiteSpace(university.Website)
                 ? university.Website!.TrimEnd('/')
                 : Regex.Replace(university.ApiBaseUrl!.TrimEnd('/'), "/server$", string.Empty);
 
-            // Supervisor sirf tab jab saaf likha ho ("Supervised by: Bilal Hassan", UMT jaisa)
+            // Supervisor only when clearly stated ("Supervised by: Bilal Hassan", as on UMT)
             string supervisor = string.Empty;
             foreach (var line in c.Item.Descriptions)
             {
@@ -369,12 +369,12 @@ namespace FypTracker.Services
                 }
             }
 
-            // Authors: "(Bs in computer science)" jaisa bracket wala hissa hata do
+            // Authors: remove a bracketed part such as "(Bs in computer science)"
             string authors = string.Join("; ", c.Item.Authors
                 .Select(a => Regex.Replace(a, @"\s*\([^)]*\)\s*", " ").Trim())
                 .Where(a => a.Length > 0));
 
-            // Area: pehla subject jo "BS Thesis" jaisa label nahi
+            // Area: the first subject that is not a label like "BS Thesis"
             string? area = c.Item.Subjects.FirstOrDefault(s =>
                 !Regex.IsMatch(s, @"\b(thesis|dissertation|project|bs|ms|mphil|phd)\b", RegexOptions.IgnoreCase));
 
