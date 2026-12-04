@@ -25,16 +25,9 @@ public static class TextCleaner
                    .Where(w => w.Length >= 3)
                    .ToList();
 
-    // Text -> set of unique keywords
-    public static HashSet<string> ToWordSet(string? text) => new(Tokenize(text));
-
     // Text -> how many times each keyword appears
     public static Dictionary<string, int> CountWords(string? text) =>
         Tokenize(text).GroupBy(w => w).ToDictionary(g => g.Key, g => g.Count());
-
-    // The most frequent keywords (used to search research papers)
-    public static List<string> TopKeywords(string? text, int count) =>
-        CountWords(text).OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(count).Select(p => p.Key).ToList();
 
     // Very light word trimmer: students -> student, booking -> book, studies -> study
     private static string Stem(string w) =>

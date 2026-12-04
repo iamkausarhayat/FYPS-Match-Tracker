@@ -5,11 +5,6 @@ namespace FypTracker.Services;
 public class MeaningResult
 {
     public double Score { get; set; }              // 0 to 100, after scaling
-    public double RawCosine { get; set; }
-    public double TitleCosine { get; set; }
-    public double DescriptionCosine { get; set; }
-    public double CoverageCosine { get; set; }
-    public double BestPairCosine { get; set; }
     public string BestPassage { get; set; } = string.Empty;   // the passage of B that matched best
 }
 
@@ -63,11 +58,6 @@ public class MeaningScorer(IEmbedder embedder)
         return new MeaningResult
         {
             Score = SimilarityRules.ScaleCosine(rawCosine),
-            RawCosine = rawCosine,
-            TitleCosine = titleCosine,
-            DescriptionCosine = descriptionCosine,
-            CoverageCosine = coverage,
-            BestPairCosine = bestPair,
             BestPassage = b.ChunkTexts[bestPartnerInB]
         };
     }

@@ -29,8 +29,6 @@
         // true when we only had the title of that project (so the match is less reliable)
         public bool IsLowConfidence { get; set; }
 
-        public string? Url { get; set; }                        // only research papers have this link
-
         public double FinalScore => SimilarityRules.Combine(MeaningScore, WordScore);
         public string ScoreClass => SimilarityRules.ClassFor(FinalScore);
     }

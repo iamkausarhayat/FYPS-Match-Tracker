@@ -11,13 +11,11 @@ namespace FypTracker.Services
     {
         private readonly AppDbContext _db;
         private readonly MeaningScorer _scorer;
-        private readonly ILogger<SimilarityEngine> _logger;
 
-        public SimilarityEngine(AppDbContext db, MeaningScorer scorer, ILogger<SimilarityEngine> logger)
+        public SimilarityEngine(AppDbContext db, MeaningScorer scorer)
         {
             _db = db;
             _scorer = scorer;
-            _logger = logger;
         }
 
         // ---------- 1. Compare ----------
@@ -67,16 +65,6 @@ namespace FypTracker.Services
                 match.WordScore = words.Score;
                 match.CommonKeywords = words.CommonKeywords;
                 match.BestPassage = meaning.BestPassage;
-
-                // Tuning ke liye: Output window mein har project ke raw numbers dikhte hain
-                if (match.FinalScore >= 10)
-                {
-                    _logger.LogInformation(
-                        "SCORE {Title} | raw={Raw:F3} title={T:F3} cover={C:F3} bestPair={B:F3} | meaning={M} words={W} final={F}",
-                        project.Title.Length > 50 ? project.Title[..50] : project.Title,
-                        meaning.RawCosine, meaning.TitleCosine, meaning.CoverageCosine, meaning.BestPairCosine,
-                        meaning.Score, words.Score, match.FinalScore);
-                }
 
                 universityIds.Add(project.UniversityId);
 
