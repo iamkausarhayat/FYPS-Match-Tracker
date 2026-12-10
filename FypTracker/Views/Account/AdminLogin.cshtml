@@ -1,55 +1,70 @@
-﻿@model AdminLoginViewModel
+@model AdminLoginViewModel
 @{
     ViewData["Title"] = "Admin Login";
 }
 
 <partial name="_TopBar" />
 
-<section class="auth-wrap">
-    <div class="auth-card admin">
-        <div class="auth-head">
-            <div class="role-icon role-admin mx-auto mb-3"><i class="bi bi-shield-lock-fill"></i></div>
-            <h2 class="fw-bold">Admin Login</h2>
-            <p class="text-muted mb-0">Manage the department's FYP records.</p>
+<section class="fl-auth fl-admin">
+    <aside class="fl-auth-side">
+        <div class="fl-auth-side-in">
+            <partial name="_BrandMark" />
+            <h1>Admin portal: <em>manage the FYP repository.</em></h1>
+            <p>Keep the records that every student idea is compared with up to date.</p>
+            <ul class="fl-benefits"><li><i class="bi bi-folder2-open"></i><span>Add, edit and delete FYP records</span></li><li><i class="bi bi-upc-scan"></i><span>Auto-fill details from a report with OCR</span></li><li><i class="bi bi-trophy"></i><span>Highlight award-winning projects</span></li></ul>
         </div>
+    </aside>
 
-        @if (TempData["Success"] is string successMessage)
-        {
-            <div class="alert alert-success" role="alert">
-                <i class="bi bi-check-circle"></i> @successMessage
-            </div>
-        }
-
-        <form asp-action="AdminLogin" method="post" novalidate>
-            <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
-
-            <div class="mb-3">
-                <label asp-for="Username" class="form-label fw-semibold">Username</label>
-                <input asp-for="Username" class="form-control form-control-lg" placeholder="Your admin username" autocomplete="username" />
-                <span asp-validation-for="Username" class="text-danger small"></span>
+    <div class="fl-auth-main">
+        <div class="fl-card">
+            <div class="fl-card-head">
+                <div class="fl-icon fl-icon-admin"><i class="bi bi-shield-lock-fill"></i></div>
+                <h2>Admin Login</h2>
+                <p>Manage the department's FYP records.</p>
             </div>
 
-            <div class="mb-4">
-                <label asp-for="Password" class="form-label fw-semibold">Password</label>
-                <div class="input-group input-group-lg">
-                    <input asp-for="Password" class="form-control" placeholder="Your password" autocomplete="current-password" />
-                    <button type="button" class="btn btn-outline-secondary" data-toggle-password="#Password" aria-label="Show password">
-                        <i class="bi bi-eye"></i>
-                    </button>
+            @if (TempData["Success"] is string successMessage)
+            {
+                <div class="alert alert-success" role="alert">
+                    <i class="bi bi-check-circle"></i> @successMessage
                 </div>
-                <span asp-validation-for="Password" class="text-danger small"></span>
+            }
+
+            <form asp-action="AdminLogin" method="post" novalidate>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Username" class="form-label fw-semibold">Username</label>
+                    <div class="fl-field"><i class="bi bi-person"></i>
+                        <input asp-for="Username" class="form-control form-control-lg" placeholder="Your admin username" autocomplete="username" />
+                    </div>
+                    <span asp-validation-for="Username" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Password" class="form-label fw-semibold">Password</label>
+                    <div class="input-group input-group-lg fl-field fl-field-group"><i class="bi bi-lock"></i>
+                        <input asp-for="Password" class="form-control" placeholder="Your password" autocomplete="current-password" />
+                        <button type="button" class="btn btn-outline-secondary" data-toggle-password="#Password" aria-label="Show password">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="fl-btn fl-btn-primary">Log in as Admin <i class="bi bi-box-arrow-in-right"></i></button>
+            </form>
+
+            <div class="or-divider"><span>New admin?</span></div>
+
+            <a asp-action="AdminRegister" class="fl-btn fl-btn-outline">Create an admin account</a>
+            <p class="text-center text-muted small mt-2 mb-0">You need the department's access code.</p>
+
+            <div class="fl-notice"><i class="bi bi-shield-check"></i> Authorized staff only</div>
+
+            <div class="text-center mt-3">
+                <a asp-action="Choose" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Back to role selection</a>
             </div>
-
-            <button type="submit" class="btn-brand">Log in as Admin <i class="bi bi-box-arrow-in-right"></i></button>
-        </form>
-
-        <div class="or-divider"><span>New admin?</span></div>
-
-        <a asp-action="AdminRegister" class="btn-outline-brand">Create an admin account</a>
-        <p class="text-center text-muted small mt-2 mb-0">You need the department's access code.</p>
-
-        <div class="text-center mt-4">
-            <a asp-action="Choose" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Back to role selection</a>
         </div>
     </div>
 </section>

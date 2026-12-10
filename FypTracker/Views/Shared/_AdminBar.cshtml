@@ -1,27 +1,46 @@
-﻿<header class="topbar site-header">
-    <div class="container site-nav">
-        <a asp-controller="Admin" asp-action="Projects" class="brand">
+@{
+    var fullName = User.Identity?.Name ?? "";
+    var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpper(p[0])));
+    if (string.IsNullOrEmpty(initials)) { initials = "AD"; }
+}
+
+<header class="fl-header">
+    <div class="container fl-header-in">
+        <a asp-controller="Admin" asp-action="Projects" class="fl-brand" aria-label="FYPLens admin panel">
             <partial name="_BrandMark" />
-            <span class="brand-name">
-                FYP Match Tracker
-                <small>Admin panel</small>
-            </span>
+            <span class="fl-wordmark">FYP<b>Lens</b></span>
+            <span class="fl-pill">Admin</span>
         </a>
 
-        <button class="nav-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#adminMenu"
+        <nav class="fl-nav" aria-label="Admin navigation">
+            <a asp-controller="Admin" asp-action="Projects" class="fl-link active">Projects</a>
+            <a href="/Browse" class="fl-link">Browse projects</a>
+            <a href="/Check/Upload" class="fl-link">Check an idea</a>
+        </nav>
+
+        <div class="fl-actions">
+            <partial name="_ThemeSwitcher" />
+            <span class="fl-avatar" title="@fullName">@initials</span>
+            <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                <button type="submit" class="fl-link fl-logout"><i class="bi bi-box-arrow-right"></i> Log out</button>
+            </form>
+        </div>
+
+        <button class="fl-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#adminMenu"
                 aria-controls="adminMenu" aria-expanded="false" aria-label="Open menu">
             <i class="bi bi-list"></i>
         </button>
+    </div>
 
-        <div class="nav-collapse collapse" id="adminMenu">
-            <nav class="nav-menu" aria-label="Admin">
-                <partial name="_ThemeSwitcher" />
-                <a asp-controller="Admin" asp-action="Projects" class="nav-link-soft active"><i class="bi bi-folder2-open"></i> Projects</a>
-                <span class="nav-user"><i class="bi bi-person-circle"></i> @User.Identity?.Name</span>
-                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                    <button type="submit" class="nav-link-soft border-0 bg-transparent"><i class="bi bi-box-arrow-right"></i> Log out</button>
-                </form>
-            </nav>
+    <div class="collapse fl-mobile" id="adminMenu">
+        <div class="container">
+            <a asp-controller="Admin" asp-action="Projects" class="fl-link active"><i class="bi bi-folder2-open"></i> Projects</a>
+            <a href="/Browse" class="fl-link"><i class="bi bi-collection"></i> Browse projects</a>
+            <a href="/Check/Upload" class="fl-link"><i class="bi bi-search"></i> Check an idea</a>
+            <partial name="_ThemeSwitcher" />
+            <form asp-controller="Account" asp-action="Logout" method="post">
+                <button type="submit" class="fl-link fl-logout"><i class="bi bi-box-arrow-right"></i> Log out (@fullName)</button>
+            </form>
         </div>
     </div>
 </header>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="FYPLens logo">
+  <rect width="256" height="256" rx="58" fill="#17294a"/>
+  <path d="M62 46h70l34 34v96a12 12 0 0 1-12 12H62a12 12 0 0 1-12-12V58a12 12 0 0 1 12-12z" fill="#f3f6ff"/>
+  <path d="M132 46v26a8 8 0 0 0 8 8h26z" fill="#b9c4e8"/>
+  <rect x="68" y="98" width="58" height="10" rx="5" fill="#17294a"/>
+  <rect x="68" y="122" width="40" height="10" rx="5" fill="#17294a"/>
+  <circle cx="158" cy="158" r="40" fill="#17294a" fill-opacity=".92" stroke="#d9fb75" stroke-width="15"/>
+  <path d="M140 158l13 13 25-27" fill="none" stroke="#d9fb75" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M188 188l32 32" stroke="#d9fb75" stroke-width="18" stroke-linecap="round"/>
+</svg>

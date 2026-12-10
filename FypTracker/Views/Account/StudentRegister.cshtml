@@ -1,84 +1,118 @@
-﻿@model StudentRegisterViewModel
+@model StudentRegisterViewModel
 @{
     ViewData["Title"] = "Student Registration";
 }
 
 <partial name="_TopBar" />
 
-<section class="auth-wrap">
-    <div class="auth-card wide">
-        <div class="auth-head">
-            <div class="role-icon role-student mx-auto mb-3"><i class="bi bi-person-plus-fill"></i></div>
-            <h2 class="fw-bold">Student Registration</h2>
-            <p class="text-muted mb-0">Create your account in less than a minute.</p>
+<section class="fl-auth">
+    <aside class="fl-auth-side">
+        <div class="fl-auth-side-in">
+            <partial name="_BrandMark" />
+            <h1>Join <em>FYPLens.</em></h1>
+            <p>Create a free student account and check your idea in less than a minute.</p>
+            <ul class="fl-benefits"><li><i class="bi bi-cloud-upload"></i><span>Upload a PDF or Word proposal</span></li><li><i class="bi bi-lightbulb"></i><span>Meaning-based matching</span></li><li><i class="bi bi-file-earmark-pdf"></i><span>Download a PDF report</span></li></ul>
         </div>
+    </aside>
 
-        <form asp-action="StudentRegister" method="post" novalidate>
-            <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
-
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label asp-for="FullName" class="form-label fw-semibold"></label>
-                    <input asp-for="FullName" class="form-control form-control-lg" placeholder="e.g. Ayesha Khan" autocomplete="name" />
-                    <span asp-validation-for="FullName" class="text-danger small"></span>
-                </div>
-
-                <div class="col-md-6">
-                    <label asp-for="RollNumber" class="form-label fw-semibold"></label>
-                    <input asp-for="RollNumber" class="form-control form-control-lg" placeholder="e.g. BSCS-22-001" />
-                    <span asp-validation-for="RollNumber" class="text-danger small"></span>
-                </div>
-
-                <div class="col-md-6">
-                    <label asp-for="Email" class="form-label fw-semibold"></label>
-                    <input asp-for="Email" class="form-control form-control-lg" placeholder="you@example.com" autocomplete="email" />
-                    <span asp-validation-for="Email" class="text-danger small"></span>
-                </div>
-
-                <div class="col-md-6">
-                    <label asp-for="Department" class="form-label fw-semibold"></label>
-                    <select asp-for="Department" class="form-select form-select-lg">
-                        <option value="">Select department</option>
-                        <option>Computer Science</option>
-                        <option>Software Engineering</option>
-                        <option>Artificial Intelligence</option>
-                        <option>Data Science</option>
-                    </select>
-                    <span asp-validation-for="Department" class="text-danger small"></span>
-                </div>
-
-                <div class="col-md-6">
-                    <label asp-for="Password" class="form-label fw-semibold"></label>
-                    <div class="input-group input-group-lg">
-                        <input asp-for="Password" class="form-control" placeholder="Create a password" autocomplete="new-password" />
-                        <button type="button" class="btn btn-outline-secondary" data-toggle-password="#Password" aria-label="Show password">
-                            <i class="bi bi-eye"></i>
-                        </button>
-                    </div>
-                    <div class="form-text">At least 8 characters, including a number.</div>
-                    <span asp-validation-for="Password" class="text-danger small"></span>
-                </div>
-
-                <div class="col-md-6">
-                    <label asp-for="ConfirmPassword" class="form-label fw-semibold"></label>
-                    <div class="input-group input-group-lg">
-                        <input asp-for="ConfirmPassword" class="form-control" placeholder="Repeat the password" autocomplete="new-password" />
-                        <button type="button" class="btn btn-outline-secondary" data-toggle-password="#ConfirmPassword" aria-label="Show password">
-                            <i class="bi bi-eye"></i>
-                        </button>
-                    </div>
-                    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
-                </div>
+    <div class="fl-auth-main">
+        <div class="fl-card fl-card-wide">
+            <div class="fl-card-head">
+                <div class="fl-icon"><i class="bi bi-person-plus-fill"></i></div>
+                <h2>Create your student account</h2>
+                <p>It takes less than a minute.</p>
             </div>
 
-            <button type="submit" class="btn-brand mt-4">Create account <i class="bi bi-person-check"></i></button>
-        </form>
+            <form asp-action="StudentRegister" method="post" novalidate>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
 
-        <div class="text-center mt-4">
-            <span class="text-muted small">Already registered?</span>
-            <a asp-action="StudentLogin" class="small fw-semibold text-decoration-none">Log in</a>
-            &nbsp;&bull;&nbsp;
-            <a asp-action="Choose" class="small text-decoration-none">Back to role selection</a>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="FullName" class="form-label fw-semibold"></label>
+                        <input asp-for="FullName" class="form-control form-control-lg" placeholder="e.g. Ayesha Khan" autocomplete="name" />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="RollNumber" class="form-label fw-semibold"></label>
+                        <input asp-for="RollNumber" class="form-control form-control-lg" placeholder="e.g. BSCS-22-001" />
+                        <span asp-validation-for="RollNumber" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Email" class="form-label fw-semibold"></label>
+                        <input asp-for="Email" class="form-control form-control-lg" placeholder="you@example.com" autocomplete="email" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Department" class="form-label fw-semibold"></label>
+                        <select asp-for="Department" class="form-select form-select-lg">
+                            <option value="">Select department</option>
+                            <option>Computer Science</option>
+                            <option>Software Engineering</option>
+                            <option>Artificial Intelligence</option>
+                            <option>Data Science</option>
+                        </select>
+                        <span asp-validation-for="Department" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Password" class="form-label fw-semibold"></label>
+                        <div class="input-group input-group-lg">
+                            <input asp-for="Password" class="form-control" placeholder="Create a password" autocomplete="new-password" />
+                            <button type="button" class="btn btn-outline-secondary" data-toggle-password="#Password" aria-label="Show password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div class="fl-meter" aria-hidden="true"><span id="pwBar"></span></div>
+                        <div class="form-text"><span id="pwLabel">At least 8 characters, including a number.</span></div>
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="ConfirmPassword" class="form-label fw-semibold"></label>
+                        <div class="input-group input-group-lg">
+                            <input asp-for="ConfirmPassword" class="form-control" placeholder="Repeat the password" autocomplete="new-password" />
+                            <button type="button" class="btn btn-outline-secondary" data-toggle-password="#ConfirmPassword" aria-label="Show password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <button type="submit" class="fl-btn fl-btn-primary mt-4">Create account <i class="bi bi-person-check"></i></button>
+            </form>
+
+            <div class="text-center mt-4">
+                <span class="text-muted small">Already registered?</span>
+                <a asp-action="StudentLogin" class="small fw-semibold text-decoration-none">Log in</a>
+                &nbsp;&bull;&nbsp;
+                <a asp-action="Choose" class="small text-decoration-none">Back to role selection</a>
+            </div>
         </div>
     </div>
 </section>
+
+@section Scripts {
+    <script>
+        (function () {
+            var input = document.getElementById('Password');
+            var bar = document.getElementById('pwBar');
+            var label = document.getElementById('pwLabel');
+            if (!input || !bar || !label) return;
+            input.addEventListener('input', function () {
+                var v = input.value, score = 0;
+                if (v.length >= 8) score++;
+                if (/[0-9]/.test(v)) score++;
+                if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score++;
+                if (/[^A-Za-z0-9]/.test(v)) score++;
+                var names = ['', 'Weak', 'Fair', 'Good', 'Strong'];
+                bar.style.width = (v ? score * 25 : 0) + '%';
+                bar.setAttribute('data-level', v ? score : 0);
+                label.textContent = v ? 'Password strength: ' + names[score] : 'At least 8 characters, including a number.';
+            });
+        })();
+    </script>
+}
