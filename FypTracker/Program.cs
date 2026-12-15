@@ -49,6 +49,35 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 var app = builder.Build(); // Everything has been registered so far; now the app is actually built
 
+// Command for your own PC:  dotnet run -- export-seed
+// Writes every project in your local database to SeedData/fyp-projects.json (commit that file to GitHub).
+if (args.Contains("export-seed"))
+{
+    using var exportScope = app.Services.CreateScope();
+    var exportDb = exportScope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await DbSeeder.ExportAsync(exportDb, app.Environment.ContentRootPath);
+    return;
+}
+
+// On every start: create/update the database tables, then import the projects from SeedData/fyp-projects.json.
+// Projects that already exist are skipped, so it is safe to run many times. This is why a fresh clone from GitHub
+// (or a new empty database) shows all the FYPs on the Home and Browse pages.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var startupLogger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        await db.Database.MigrateAsync();
+        await DbSeeder.ImportAsync(db, app.Environment.ContentRootPath, startupLogger);
+    }
+    catch (Exception ex)
+    {
+        // The site still starts; the error is written to the console so you can see what went wrong
+        startupLogger.LogError(ex, "Database migration or seed import failed");
+    }
+}
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {

@@ -64,6 +64,8 @@ namespace FypTracker.Data
                 if (sameSource || sameContent || sameTitle) continue;
 
                 existingTitles.Add($"{p.UniversityId}|{p.Title}");
+                if (p.ExternalId != null) existingKeys.Add($"{p.UniversityId}|{p.ExternalId}");
+                if (p.ContentHash != null) existingHashes.Add(p.ContentHash);
                 p.Id = 0;
                 db.FypProjects.Add(p);
                 added++;
