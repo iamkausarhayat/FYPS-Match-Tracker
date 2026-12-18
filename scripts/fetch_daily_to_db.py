@@ -31,7 +31,7 @@ SEARCH_QUERIES = [
     "blockchain", "cyber security", "chatbot", "e-commerce", "recommendation system", "data mining",
     "natural language processing", "face recognition", "cloud computing", "software engineering",
 ]
-QUERIES_PER_RUN = 3     # how many keyword searches are tried per university per run
+QUERIES_PER_RUN = 4     # how many keyword searches run side by side per university (one item is taken from each in turn)
 MIN_KEYWORD_HITS = 2    # an item needs at least this many different computing words in title + abstract
 
 COMPUTING_WORDS = [
@@ -60,10 +60,12 @@ def is_relevant(title, abstract):
     return len(hits) >= MIN_KEYWORD_HITS
 
 
-def queries_for_this_run():
-    """A different group of keywords on every run, so results change from run to run."""
+def queries_for_this_run(uni_index=0):
+    """A different group of keywords for every 6-hour window and every university,
+    so that the stored projects cover many topics (not only one)."""
     now = datetime.now(timezone.utc)
-    start = (now.timetuple().tm_yday * 4 + now.hour // 6) * QUERIES_PER_RUN
+    window = now.timetuple().tm_yday * 4 + now.hour // 6
+    start = (window * 2 + uni_index * 7) % len(SEARCH_QUERIES)
     return [SEARCH_QUERIES[(start + i) % len(SEARCH_QUERIES)] for i in range(QUERIES_PER_RUN)]
 
 
@@ -151,6 +153,43 @@ VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)
 """
 
 
+def candidates(uni, query):
+    """Yield the DSpace items of one keyword search, page after page."""
+    for page in range(MAX_PAGES):
+        items = fetch_page(uni["api_base"], query, page)
+        if not items:
+            return
+        for item in items:
+            yield item
+
+
+def collect(uni, queries, quota, known_ids, known_hashes, save_row):
+    """Round-robin: take ONE new relevant project from each keyword in turn until the quota is full.
+    This way 5 projects come from 5 different topics instead of 5 times the same topic.
+    Returns (added, skipped)."""
+    added = skipped = 0
+    streams = [candidates(uni, q) for q in queries]
+    while streams and added < quota:
+        for stream in list(streams):
+            if added >= quota:
+                break
+            for item in stream:
+                row = to_row(uni, item)
+                if row is None or row["ExternalId"] in known_ids or row["ContentHash"] in known_hashes:
+                    continue
+                if not is_relevant(row["Title"], row["Description"]):
+                    skipped += 1
+                    continue
+                save_row(row)
+                known_ids.add(row["ExternalId"])
+                known_hashes.add(row["ContentHash"])
+                added += 1
+                break              # one item taken: go to the next keyword
+            else:
+                streams.remove(stream)   # this keyword has no more new items
+    return added, skipped
+
+
 def connect():
     """Connect to SQL Server. If the TLS certificate is rejected, retry once with TrustServerCertificate=yes."""
     conn_str = os.environ["DB_CONN_STR"]
@@ -184,7 +223,7 @@ def main():
     quotas = [DAILY_COUNT // len(unis) + (1 if i < DAILY_COUNT % len(unis) else 0) for i in range(len(unis))]
     total_added = 0
 
-    for uni, quota in zip(unis, quotas):
+    for index, (uni, quota) in enumerate(zip(unis, quotas)):
         cur.execute("SELECT ExternalId, ContentHash FROM dbo.FypProjects WHERE UniversityId = ?", uni["id"])
         known_ids, known_hashes = set(), set()
         for ext, h in cur.fetchall():
@@ -193,41 +232,22 @@ def main():
             if h:
                 known_hashes.add(h)
 
-        added = 0
-        skipped = 0
+        def save_row(row):
+            cur.execute(INSERT_SQL, row["Title"], row["Description"], row["SupervisorName"], row["Year"],
+                        row["CreatedAt"], row["SourceUrl"], row["ExternalId"], row["AuthorsText"],
+                        row["Area"], row["DataQuality"], row["ContentHash"], row["LastFetchedAt"],
+                        dept_id, row["UniversityId"])
+
+        queries = queries_for_this_run(index)
         try:
-            for query in queries_for_this_run():
-                if added >= quota:
-                    break
-                for page in range(MAX_PAGES):
-                    items = fetch_page(uni["api_base"], query, page)
-                    if not items:
-                        break
-                    for item in items:
-                        if added >= quota:
-                            break
-                        row = to_row(uni, item)
-                        if row is None or row["ExternalId"] in known_ids or row["ContentHash"] in known_hashes:
-                            continue
-                        if not is_relevant(row["Title"], row["Description"]):
-                            skipped += 1
-                            continue
-                        cur.execute(INSERT_SQL, row["Title"], row["Description"], row["SupervisorName"], row["Year"],
-                                    row["CreatedAt"], row["SourceUrl"], row["ExternalId"], row["AuthorsText"],
-                                    row["Area"], row["DataQuality"], row["ContentHash"], row["LastFetchedAt"],
-                                    dept_id, row["UniversityId"])
-                        known_ids.add(row["ExternalId"])
-                        known_hashes.add(row["ContentHash"])
-                        added += 1
-                    if added >= quota:
-                        break
+            added, skipped = collect(uni, queries, quota, known_ids, known_hashes, save_row)
             conn.commit()
         except Exception as ex:   # one university failing must not stop the others
             conn.rollback()
             print(f"[{uni['name']}] failed: {ex}", file=sys.stderr)
             continue
 
-        print(f"[{uni['name']}] added {added} of {quota} (skipped {skipped} not-computing items)")
+        print(f"[{uni['name']}] added {added} of {quota} (skipped {skipped} not-computing items) keywords: {', '.join(queries)}")
         total_added += added
 
     print(f"Total added today: {total_added}")
