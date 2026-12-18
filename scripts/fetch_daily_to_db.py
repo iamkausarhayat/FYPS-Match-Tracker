@@ -1,0 +1,174 @@
+"""
+Daily FYP importer: fetches new projects from DSpace repositories and
+inserts them straight into the online SQL Server database (route B).
+
+Required environment variable:
+    DB_CONN_STR  - full ODBC connection string (kept in GitHub Secrets)
+
+Optional:
+    DAILY_COUNT  - how many new projects to add per run (default 10)
+"""
+import hashlib
+import os
+import re
+import sys
+from datetime import datetime, timezone
+
+import pyodbc
+import requests
+
+DAILY_COUNT = int(os.environ.get("DAILY_COUNT", "10"))
+PAGE_SIZE = 50          # items requested per API page
+MAX_PAGES = 40          # safety limit per university per run
+MIN_ABSTRACT_LEN = 40   # same rule as the app: shorter = TitleOnly
+HEADERS = {"User-Agent": "FypTracker-bot/1.0 (student project)", "Accept": "application/json"}
+
+
+def normalize(value):
+    """Same normalisation as ContentHasher.cs (letters/digits, lower case, single spaces)."""
+    out = []
+    for ch in value or "":
+        if ch.isalnum():
+            out.append(ch.lower())
+        elif out and out[-1] != " ":
+            out.append(" ")
+    return "".join(out).strip()
+
+
+def content_hash(title, description):
+    raw = normalize(title) + "|" + normalize(description)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest().upper()
+
+
+def cut(text, n):
+    return text if len(text) <= n else text[:n]
+
+
+def meta_values(item, key):
+    values = item.get("metadata", {}).get(key, [])
+    return [v.get("value", "").strip() for v in values if v.get("value", "").strip()]
+
+
+def fetch_page(api_base, page):
+    url = f"{api_base.rstrip('/')}/api/discover/search/objects"
+    # No 'query' = everything in the repository. If you want only theses/projects,
+    # add a scope or a filter here after testing the API of each university.
+    params = {"size": PAGE_SIZE, "page": page}
+    resp = requests.get(url, params=params, headers=HEADERS, timeout=30)
+    resp.raise_for_status()
+    objects = resp.json()["_embedded"]["searchResult"]["_embedded"]["objects"]
+    return [o["_embedded"]["indexableObject"] for o in objects if "_embedded" in o]
+
+
+def to_row(uni, item):
+    """Convert a DSpace item to a database row (same rules as LiveSearchService.cs). None = skip."""
+    title = re.sub(r"\s+", " ", (meta_values(item, "dc.title") or [item.get("name", "")])[0]).strip()
+    if len(title) < 5:
+        return None
+    title = cut(title, 300)
+
+    year_match = re.search(r"(19|20)\d{2}", (meta_values(item, "dc.date.issued") or [""])[0])
+    if not year_match or not (1990 <= int(year_match.group()) <= 2035):
+        return None
+
+    abstract = cut((meta_values(item, "dc.description.abstract") or [""])[0], 4000)
+    if len(abstract) < MIN_ABSTRACT_LEN:
+        return None   # skip title-only projects: they give weak matches
+
+    supervisor = ""
+    for line in meta_values(item, "dc.description"):
+        m = re.search(r"Supervis(?:ed|or)\s*(?:by)?\s*[:\-]\s*([^\r\n;]+)", line, re.I)
+        if m:
+            supervisor = cut(m.group(1).strip().rstrip("."), 100)
+            break
+
+    authors = "; ".join(
+        a for a in (re.sub(r"\s*\([^)]*\)\s*", " ", x).strip() for x in meta_values(item, "dc.contributor.author")) if a
+    )
+    area = next((s for s in meta_values(item, "dc.subject")
+                 if not re.search(r"\b(thesis|dissertation|project|bs|ms|mphil|phd)\b", s, re.I)), None)
+
+    site = (uni["website"] or re.sub(r"/server$", "", uni["api_base"].rstrip("/"))).rstrip("/")
+    uuid = item.get("uuid") or item.get("id")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    return {
+        "Title": title, "Description": abstract, "SupervisorName": supervisor, "Year": int(year_match.group()),
+        "CreatedAt": now, "SourceUrl": cut(f"{site}/items/{uuid}", 500), "ExternalId": cut(uuid, 100),
+        "AuthorsText": cut(authors, 300) if authors else None,
+        "Area": cut(area.strip(), 100) if area else None,
+        "DataQuality": "Full", "ContentHash": content_hash(title, abstract), "LastFetchedAt": now,
+        "UniversityId": uni["id"],
+    }
+
+
+INSERT_SQL = """
+INSERT INTO dbo.FypProjects
+ (Title, Description, SupervisorName, [Year], CreatedAt, EmbeddingJson, EmbeddingModel, SourceUrl, ExternalId,
+  AuthorsText, Area, DataQuality, ContentHash, LastFetchedAt, IsAward, AwardText, DepartmentId, UniversityId)
+VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)
+"""
+
+
+def main():
+    conn = pyodbc.connect(os.environ["DB_CONN_STR"], timeout=30)
+    cur = conn.cursor()
+
+    cur.execute("SELECT TOP 1 Id FROM dbo.Departments WHERE Name = ?", "Other / Not specified")
+    dept_id = cur.fetchone()[0]
+
+    cur.execute("SELECT Id, ShortName, Website, ApiBaseUrl FROM dbo.Universities "
+                "WHERE SourceType = 'DSpace' AND ApiBaseUrl IS NOT NULL ORDER BY Id")
+    unis = [{"id": r[0], "name": r[1], "website": r[2], "api_base": r[3]} for r in cur.fetchall()]
+    if not unis:
+        print("No DSpace universities found in the database.")
+        return
+
+    # Split the daily quota between universities (e.g. 10 over 3 = 4, 3, 3)
+    quotas = [DAILY_COUNT // len(unis) + (1 if i < DAILY_COUNT % len(unis) else 0) for i in range(len(unis))]
+    total_added = 0
+
+    for uni, quota in zip(unis, quotas):
+        cur.execute("SELECT ExternalId, ContentHash FROM dbo.FypProjects WHERE UniversityId = ?", uni["id"])
+        known_ids, known_hashes = set(), set()
+        for ext, h in cur.fetchall():
+            if ext:
+                known_ids.add(ext)
+            if h:
+                known_hashes.add(h)
+
+        added = 0
+        try:
+            for page in range(MAX_PAGES):
+                items = fetch_page(uni["api_base"], page)
+                if not items:
+                    break
+                for item in items:
+                    if added >= quota:
+                        break
+                    row = to_row(uni, item)
+                    if row is None or row["ExternalId"] in known_ids or row["ContentHash"] in known_hashes:
+                        continue
+                    cur.execute(INSERT_SQL, row["Title"], row["Description"], row["SupervisorName"], row["Year"],
+                                row["CreatedAt"], row["SourceUrl"], row["ExternalId"], row["AuthorsText"],
+                                row["Area"], row["DataQuality"], row["ContentHash"], row["LastFetchedAt"],
+                                dept_id, row["UniversityId"])
+                    known_ids.add(row["ExternalId"])
+                    known_hashes.add(row["ContentHash"])
+                    added += 1
+                if added >= quota:
+                    break
+            conn.commit()
+        except Exception as ex:   # one university failing must not stop the others
+            conn.rollback()
+            print(f"[{uni['name']}] failed: {ex}", file=sys.stderr)
+            continue
+
+        print(f"[{uni['name']}] added {added} of {quota}")
+        total_added += added
+
+    print(f"Total added today: {total_added}")
+
+
+if __name__ == "__main__":
+    main()

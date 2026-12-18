@@ -1,0 +1,46 @@
+name: fyp-import-every-6-hours
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"   # every 6 hours: 00:00, 06:00, 12:00, 18:00 UTC
+  workflow_dispatch:         # manual "Run workflow" button for testing
+
+permissions:
+  contents: write            # needed for the heartbeat commit below
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SQL Server ODBC driver
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+          curl -sSL https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+
+      - name: Install Python packages
+        run: pip install pyodbc requests
+
+      - name: Add 5 new projects to the database
+        env:
+          DB_CONN_STR: ${{ secrets.DB_CONN_STR }}
+          DAILY_COUNT: "5"   # projects added per run (4 runs per day = 20 per day)
+        run: python scripts/fetch_daily_to_db.py
+
+      # GitHub can switch off scheduled workflows of a repo with no activity for 60 days,
+      # so we record each run in a small file. This keeps the schedule alive for 6 months.
+      - name: Heartbeat commit
+        run: |
+          date -u +"last run: %Y-%m-%d %H:%M UTC" > scripts/last_run.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add scripts/last_run.txt
+          git commit -m "chore: bot run" || echo "nothing to commit"
+          git push

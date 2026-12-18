@@ -42,13 +42,11 @@ namespace FypTracker.Services
             {
                 var fingerprint = FingerprintSerializer.Deserialize(project.EmbeddingJson);
 
-                // If there is no fingerprint (or the model changed), create it now and save it
+                // No fingerprint yet (or made by an older model): PendingEmbeddingWorker creates it in the background.
+                // We skip it here, so a student's check never waits for it.
                 if (fingerprint == null || project.EmbeddingModel != SimilarityRules.EmbeddingModelName)
                 {
-                    fingerprint = await _scorer.CreateFingerprintAsync(project.Title, project.Description);
-                    project.EmbeddingJson = FingerprintSerializer.Serialize(fingerprint);
-                    project.EmbeddingModel = SimilarityRules.EmbeddingModelName;
-                    changed = true;
+                    continue;
                 }
 
                 if (string.IsNullOrEmpty(project.ContentHash))

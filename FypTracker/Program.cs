@@ -16,6 +16,10 @@ builder.Services.AddSingleton<OcrService>();       // Scanned-PDF reader (OCR): 
 builder.Services.AddScoped<SimilarityEngine>(); // Runs the full comparison: a new instance per request
 builder.Services.AddScoped<BrowseService>();    // Top FYPs for the browse and home pages: a new instance per request
 
+// Background job: creates fingerprints for projects that have none yet (e.g. added by the daily bot).
+// Turn it off with  "EmbeddingWorker": { "Enabled": false }  in appsettings.json
+builder.Services.AddHostedService<PendingEmbeddingWorker>();
+
 // Live search: public search API of the universities (DSpace). Settings come from the "LiveSearch" section; defaults are used if it is missing.
 builder.Services.Configure<LiveSearchOptions>(builder.Configuration.GetSection("LiveSearch"));
 builder.Services.AddMemoryCache();                  // Caches a search result for a few hours
@@ -49,32 +53,25 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 var app = builder.Build(); // Everything has been registered so far; now the app is actually built
 
-// Command for your own PC:  dotnet run -- export-seed
-// Writes every project in your local database to SeedData/fyp-projects.json (commit that file to GitHub).
-if (args.Contains("export-seed"))
-{
-    using var exportScope = app.Services.CreateScope();
-    var exportDb = exportScope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await DbSeeder.ExportAsync(exportDb, app.Environment.ContentRootPath);
-    return;
-}
-
-// On every start: create/update the database tables, then import the projects from SeedData/fyp-projects.json.
-// Projects that already exist are skipped, so it is safe to run many times. This is why a fresh clone from GitHub
-// (or a new empty database) shows all the FYPs on the Home and Browse pages.
+// First start only: if the database has no projects, load the starting projects from SeedData/fyp-projects.json.
+// A database that already has projects is left alone, so the start stays fast.
 using (var scope = app.Services.CreateScope())
 {
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    var startupLogger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+
     try
     {
-        await db.Database.MigrateAsync();
-        await DbSeeder.ImportAsync(db, app.Environment.ContentRootPath, startupLogger);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        if (!await db.FypProjects.AnyAsync())
+        {
+            await DbSeeder.ImportAsync(db, app.Environment.ContentRootPath, logger);
+        }
     }
     catch (Exception ex)
     {
-        // The site still starts; the error is written to the console so you can see what went wrong
-        startupLogger.LogError(ex, "Database migration or seed import failed");
+        // The app still starts; the pages will show an error until the database is reachable
+        logger.LogWarning(ex, "Seed import was skipped because the database could not be reached");
     }
 }
 
