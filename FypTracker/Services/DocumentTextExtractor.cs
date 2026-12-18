@@ -38,7 +38,8 @@ namespace FypTracker.Services
             @"declaration|acknowledg\w*|approval|approved|submitted|supervis\w*|abstract|contents|prepared|dedication)\b" +
             @"|\b(bachelor|master)s?\s+(of|in)\b|\bfinal\s+year\b|\bpartial\s+fulfil\w*|\bsession\s*[:\-]?\s*\d{4}" +
             @"|\broll\s*(no|number)\b|\breg(istration)?\.?\s*(no|number)\b|\b(19|20)\d{2}\s*[-–/]\s*(19|20)?\d{2}\b" +
-            @"|^\s*(by|name|names|id|students?|members?|group|team|date|advisor|co-?supervisor|roll|reg)\s*[:\-]|^\s*(table|list)\s+of\b",
+            @"|^\s*(by|name|names|id|students?|members?|group|team|date|advisor|co-?supervisor|roll|reg)\s*[:\-]|^\s*(table|list)\s+of\b" +
+            @"|^\s*date\s*[:\-]?\s*\d|\b\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(19|20)\d{2}\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Lines made ONLY of words like "Project Report" / "Proposal" / "Documentation".
@@ -61,6 +62,28 @@ namespace FypTracker.Services
         // A line like "Title: Smart Parking System"
         private static readonly Regex TitleLabel = new(
             @"^(project\s+)?title\s*[:\-–—]\s*(.+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // ---------- Running headers / footers (repeat on every page of a PDF) ----------
+
+        // "Mehngai Alert - Project Proposal | Page 1": the "| Page 1" part is a page marker
+        private static readonly Regex PageSuffix = new(
+            @"\s*\|\s*page\b.*$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // A line that is only "Page 3" or "Page 3 of 10"
+        private static readonly Regex PageOnly = new(
+            @"^\W*page\s*\d+(\s*(of|/)\s*\d+)?\W*$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // "AI Lab - Semester Project Proposal": a course header line, not a title
+        private static readonly Regex CourseHeader = new(
+            @"^(?=.{0,80}$).*\b(semester|course)\s+project\s+(proposal|report)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // "Mehngai Alert - Project Proposal" -> "Mehngai Alert" (a document type after a dash is not part of the title)
+        private static readonly Regex DocTypeSuffix = new(
+            @"\s*[–—\-:]\s*(a\s+|the\s+)?((final\s+year|fyp|semester|course)\s+)?(project\s+)?(proposal|report|documentation|synopsis)\s*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // ---------- Rules for finding the abstract ----------
@@ -198,6 +221,7 @@ namespace FypTracker.Services
                 .Replace("\r", string.Empty)
                 .Split('\n')
                 .Select(line => Regex.Replace(line, @"\s+", " ").Trim())
+                .Select(CleanLine)
                 .Where(line => line.Length > 0)
                 .ToList();
 
@@ -218,7 +242,9 @@ namespace FypTracker.Services
             }
 
             // --- No abstract found: use the text after the title, minus cover-page junk ---
-            var after = lines.Skip(titleIndex + 1).Where(line => !IsJunkLine(line)).ToList();
+            var after = lines.Skip(titleIndex + 1)
+                .Where(line => !IsJunkLine(line) && !line.Equals(title, StringComparison.OrdinalIgnoreCase))
+                .ToList();
             var description = string.Join(" ", after);
 
             if (description.Length < 50)
@@ -493,6 +519,20 @@ namespace FypTracker.Services
         {
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             return reader.ReadToEnd();
+        }
+
+        // Removes page markers and document-type suffixes from one line. Returns "" if the whole line is junk.
+        private static string CleanLine(string line)
+        {
+            line = PageSuffix.Replace(line, string.Empty).Trim();
+
+            if (line.Length == 0 || PageOnly.IsMatch(line) || CourseHeader.IsMatch(line))
+            {
+                return string.Empty;
+            }
+
+            var stripped = DocTypeSuffix.Replace(line, string.Empty).Trim();
+            return stripped.Length >= 3 ? stripped : line;
         }
 
         // ---------- helpers ----------
