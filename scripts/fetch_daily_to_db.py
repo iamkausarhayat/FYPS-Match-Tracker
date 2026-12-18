@@ -110,8 +110,23 @@ VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)
 """
 
 
+def connect():
+    """Connect to SQL Server. If the TLS certificate is rejected, retry once with TrustServerCertificate=yes."""
+    conn_str = os.environ["DB_CONN_STR"]
+    try:
+        return pyodbc.connect(conn_str, timeout=30)
+    except pyodbc.Error as ex:
+        text = str(ex).lower()
+        if "certificate" in text or "ssl" in text:
+            print("TLS certificate was not trusted. Retrying with TrustServerCertificate=yes ...")
+            if not conn_str.rstrip().endswith(";"):
+                conn_str += ";"
+            return pyodbc.connect(conn_str + "TrustServerCertificate=yes", timeout=30)
+        raise
+
+
 def main():
-    conn = pyodbc.connect(os.environ["DB_CONN_STR"], timeout=30)
+    conn = connect()
     cur = conn.cursor()
 
     cur.execute("SELECT TOP 1 Id FROM dbo.Departments WHERE Name = ?", "Other / Not specified")
