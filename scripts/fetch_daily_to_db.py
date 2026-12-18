@@ -19,9 +19,52 @@ import requests
 
 DAILY_COUNT = int(os.environ.get("DAILY_COUNT", "10"))
 PAGE_SIZE = 50          # items requested per API page
-MAX_PAGES = 40          # safety limit per university per run
+MAX_PAGES = 8           # safety limit: pages per keyword search
 MIN_ABSTRACT_LEN = 40   # same rule as the app: shorter = TitleOnly
 HEADERS = {"User-Agent": "FypTracker-bot/1.0 (student project)", "Accept": "application/json"}
+
+# --- Relevance filter: keep only computing / IT projects, skip internship reports, nutrition papers, etc. ---
+# The bot searches the repositories with these keywords (a different group on every run) instead of reading everything.
+SEARCH_QUERIES = [
+    "android application", "web application", "mobile app", "management system", "machine learning",
+    "deep learning", "artificial intelligence", "image processing", "database system", "internet of things",
+    "blockchain", "cyber security", "chatbot", "e-commerce", "recommendation system", "data mining",
+    "natural language processing", "face recognition", "cloud computing", "software engineering",
+]
+QUERIES_PER_RUN = 3     # how many keyword searches are tried per university per run
+MIN_KEYWORD_HITS = 2    # an item needs at least this many different computing words in title + abstract
+
+COMPUTING_WORDS = [
+    "software", "application", "android", "ios", "website", "web based", "web-based", "mobile app", "mobile application",
+    "machine learning", "deep learning", "neural network", "artificial intelligence", "algorithm", "database",
+    "iot", "internet of things", "cloud", "blockchain", "cyber", "classification", "prediction", "detection",
+    "recognition", "data mining", "data science", "nlp", "natural language", "chatbot", "e-commerce", "portal",
+    "framework", "programming", "computer", "embedded", "sensor", "automation", "recommendation", "information system",
+    "management system", "user interface", "server", "network", "python", "java", "php", "asp.net", "sql", "api",
+    "dataset", "model", "gui", "online", "digital", "smart",
+]
+COMPUTING_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in COMPUTING_WORDS) + r")\b", re.I)
+
+BAD_TITLE_RE = re.compile(
+    r"internship report|in partial fulfil|annual report|table of contents|^contents$|^abstract$|^acknowledg|"
+    r"^report on\b|^front page|^cover page|^title page|^declaration|^certificate",
+    re.I,
+)
+
+
+def is_relevant(title, abstract):
+    """True if the item looks like a computing project (not an internship report, a nutrition paper, ...)."""
+    if BAD_TITLE_RE.search(title.strip()):
+        return False
+    hits = {m.group(1).lower() for m in COMPUTING_RE.finditer(f"{title} {abstract}")}
+    return len(hits) >= MIN_KEYWORD_HITS
+
+
+def queries_for_this_run():
+    """A different group of keywords on every run, so results change from run to run."""
+    now = datetime.now(timezone.utc)
+    start = (now.timetuple().tm_yday * 4 + now.hour // 6) * QUERIES_PER_RUN
+    return [SEARCH_QUERIES[(start + i) % len(SEARCH_QUERIES)] for i in range(QUERIES_PER_RUN)]
 
 
 def normalize(value):
@@ -49,11 +92,9 @@ def meta_values(item, key):
     return [v.get("value", "").strip() for v in values if v.get("value", "").strip()]
 
 
-def fetch_page(api_base, page):
+def fetch_page(api_base, query, page):
     url = f"{api_base.rstrip('/')}/api/discover/search/objects"
-    # No 'query' = everything in the repository. If you want only theses/projects,
-    # add a scope or a filter here after testing the API of each university.
-    params = {"size": PAGE_SIZE, "page": page}
+    params = {"query": query, "size": PAGE_SIZE, "page": page}
     resp = requests.get(url, params=params, headers=HEADERS, timeout=30)
     resp.raise_for_status()
     objects = resp.json()["_embedded"]["searchResult"]["_embedded"]["objects"]
@@ -153,33 +194,40 @@ def main():
                 known_hashes.add(h)
 
         added = 0
+        skipped = 0
         try:
-            for page in range(MAX_PAGES):
-                items = fetch_page(uni["api_base"], page)
-                if not items:
-                    break
-                for item in items:
-                    if added >= quota:
-                        break
-                    row = to_row(uni, item)
-                    if row is None or row["ExternalId"] in known_ids or row["ContentHash"] in known_hashes:
-                        continue
-                    cur.execute(INSERT_SQL, row["Title"], row["Description"], row["SupervisorName"], row["Year"],
-                                row["CreatedAt"], row["SourceUrl"], row["ExternalId"], row["AuthorsText"],
-                                row["Area"], row["DataQuality"], row["ContentHash"], row["LastFetchedAt"],
-                                dept_id, row["UniversityId"])
-                    known_ids.add(row["ExternalId"])
-                    known_hashes.add(row["ContentHash"])
-                    added += 1
+            for query in queries_for_this_run():
                 if added >= quota:
                     break
+                for page in range(MAX_PAGES):
+                    items = fetch_page(uni["api_base"], query, page)
+                    if not items:
+                        break
+                    for item in items:
+                        if added >= quota:
+                            break
+                        row = to_row(uni, item)
+                        if row is None or row["ExternalId"] in known_ids or row["ContentHash"] in known_hashes:
+                            continue
+                        if not is_relevant(row["Title"], row["Description"]):
+                            skipped += 1
+                            continue
+                        cur.execute(INSERT_SQL, row["Title"], row["Description"], row["SupervisorName"], row["Year"],
+                                    row["CreatedAt"], row["SourceUrl"], row["ExternalId"], row["AuthorsText"],
+                                    row["Area"], row["DataQuality"], row["ContentHash"], row["LastFetchedAt"],
+                                    dept_id, row["UniversityId"])
+                        known_ids.add(row["ExternalId"])
+                        known_hashes.add(row["ContentHash"])
+                        added += 1
+                    if added >= quota:
+                        break
             conn.commit()
         except Exception as ex:   # one university failing must not stop the others
             conn.rollback()
             print(f"[{uni['name']}] failed: {ex}", file=sys.stderr)
             continue
 
-        print(f"[{uni['name']}] added {added} of {quota}")
+        print(f"[{uni['name']}] added {added} of {quota} (skipped {skipped} not-computing items)")
         total_added += added
 
     print(f"Total added today: {total_added}")
