@@ -19,6 +19,7 @@ builder.Services.AddScoped<BrowseService>();    // Top FYPs for the browse and h
 // Background job: creates fingerprints for projects that have none yet (e.g. added by the daily bot).
 // Turn it off with  "EmbeddingWorker": { "Enabled": false }  in appsettings.json
 builder.Services.AddHostedService<PendingEmbeddingWorker>();
+builder.Services.AddHostedService<ProjectCacheWarmer>();
 
 // Live search: public search API of the universities (DSpace). Settings come from the "LiveSearch" section; defaults are used if it is missing.
 builder.Services.Configure<LiveSearchOptions>(builder.Configuration.GetSection("LiveSearch"));

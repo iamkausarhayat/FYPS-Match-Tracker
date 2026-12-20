@@ -97,15 +97,29 @@ namespace FypTracker.Controllers
 
                 // 0. Live search: fetches new candidates from the universities and stores them in the database.
                 //    The check continues even if this fails.
+                var timer = System.Diagnostics.Stopwatch.StartNew();   // TEMP: timing, remove later
+
                 var live = await _live.TopUpAsync(title, description);
+                var tLive = timer.ElapsedMilliseconds;
+
+                // Live search added new projects: make this check include them
+                if (live.NewProjects > 0)
+                {
+                    SimilarityEngine.MarkStale();
+                }
 
                 // 1. Compare against the saved FYPs of all universities
                 var result = await _engine.CheckAsync(title, description, (model.SupervisorName ?? string.Empty).Trim(), fileName);
+                var tCheck = timer.ElapsedMilliseconds;
 
                 // 2. Friendly suggestion (AI if switched on, otherwise our own template)
                 result.Suggestion = await _suggestions.CreateAsync(title, description, result);
+                var tSuggest = timer.ElapsedMilliseconds;
 
                 var id = await _engine.SaveAsync(result, description, GetCurrentUserId());
+
+                _logger.LogWarning("TIMING live={Live}ms compare={Compare}ms suggestion={Suggest}ms save={Save}ms total={Total}ms",
+                    tLive, tCheck - tLive, tSuggest - tCheck, timer.ElapsedMilliseconds - tSuggest, timer.ElapsedMilliseconds);
 
                 // Message for the next page only (shown once, after the redirect)
                 if (live.Note != null)
